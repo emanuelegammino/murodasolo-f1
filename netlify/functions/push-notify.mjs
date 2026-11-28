@@ -50,7 +50,7 @@ export default async (req) => {
   if (!subsRes.ok) return json({ error: 'lettura iscritti non riuscita (' + subsRes.status + ')' }, 502);
   const subs = await subsRes.json();
 
-  const title = ep.noDamage ? '🧱 Nuovo muro (senza danni)' : '🧱 Nuovo muro da solo!';
+  const title = ep.noDamage ? '💥 Nuovo muro (senza danni)' : '💥 Nuovo muro da solo!';
   const body = [ep.driverName, ep.gpLabel, ep.sessionLabel].filter(Boolean).join(' · ') + (ep.wet ? ' 🌧️' : '');
   const payload = JSON.stringify({ title, body, url: '/', tag: `muro-${year}-${round}-${ep.driverName}-${ep.sessionLabel || ''}` });
 
