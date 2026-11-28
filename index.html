@@ -1704,14 +1704,15 @@
             pushState.ios = /iphone|ipad|ipod/i.test(navigator.userAgent);
             pushState.standalone = (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true;
             pushState.supported = 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window && /^https?:$/.test(location.protocol);
-            if (!pushState.supported) { render(); return; }
-            pushState.permission = Notification.permission;
+            if (!/^https?:$/.test(location.protocol)) return;
             try {
                 const r = await fetch('/api/push-key');
                 const j = r.ok ? await r.json() : null;
                 pushState.enabled = !!(j && j.enabled && j.publicKey);
                 pushState.publicKey = j?.publicKey || '';
             } catch (_) { pushState.enabled = false; }
+            if (!pushState.supported) { render(); return; }
+            pushState.permission = Notification.permission;
             try {
                 const reg = await navigator.serviceWorker.ready;
                 pushState.subscribed = !!(await reg.pushManager.getSubscription());
@@ -3133,14 +3134,14 @@
                             </button>
 
                             <!-- NOTIFICHE NUOVI MURI -->
-                            ${pushState.supported && pushState.enabled ? `
+                            ${pushState.enabled ? `
                                 <div class="w-full px-4 py-3.5 rounded-2xl border bg-[#0B0E14] border-[#232B42] text-white space-y-2">
                                     <div class="flex items-center justify-between gap-3">
                                         <div class="flex items-center gap-2.5 min-w-0">
                                             <i class="fa-solid fa-bell text-amber-400 text-sm"></i>
                                             <span class="text-xs font-black uppercase tracking-wider">Notifiche nuovi muri</span>
                                         </div>
-                                        ${(pushState.ios && !pushState.standalone) ? '' : `
+                                        ${(!pushState.supported || (pushState.ios && !pushState.standalone)) ? '' : `
                                             <button type="button" data-action="${pushState.subscribed ? 'push-off' : 'push-on'}" ${pushState.busy ? 'disabled' : ''}
                                                 class="px-3 py-1.5 rounded-xl text-[11px] font-extrabold border cursor-pointer ${pushState.subscribed
                                                     ? 'bg-emerald-500/15 border-emerald-400 text-emerald-300'
@@ -3151,6 +3152,8 @@
                                     </div>
                                     ${(pushState.ios && !pushState.standalone) ? `
                                         <p class="text-[11px] text-gray-400">Su iPhone aggiungi prima l'app alla schermata Home (Condividi → Aggiungi alla schermata Home), poi aprila da lì per attivare le notifiche.</p>
+                                    ` : !pushState.supported ? `
+                                        <p class="text-[11px] text-gray-400">Questo browser non supporta le notifiche: prova con Chrome, Edge o Safari aggiornati.</p>
                                     ` : pushState.permission === 'denied' ? `
                                         <p class="text-[11px] text-gray-400">Le notifiche sono bloccate nelle impostazioni del browser per questo sito.</p>
                                     ` : ''}
