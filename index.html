@@ -1727,14 +1727,26 @@
                 pushState.permission = perm;
                 if (perm !== 'granted') { showToast('Notifiche non autorizzate: puoi attivarle dalle impostazioni del browser.', 'error'); return; }
                 const reg = await navigator.serviceWorker.ready;
+                const appKey = urlB64ToUint8(pushState.publicKey);
                 let sub = await reg.pushManager.getSubscription();
-                if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: urlB64ToUint8(pushState.publicKey) });
+                // iscrizione fatta con una chiave diversa (es. tentativo precedente): la rifacciamo
+                if (sub && sub.options && sub.options.applicationServerKey) {
+                    const old = new Uint8Array(sub.options.applicationServerKey);
+                    const same = old.length === appKey.length && old.every((b, i) => b === appKey[i]);
+                    if (!same) { await sub.unsubscribe(); sub = null; }
+                }
+                let step = 'iscrizione del dispositivo';
+                if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: appKey });
+                step = 'salvataggio sul server';
                 const res = await fetch('/api/push-subscribe', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ subscription: sub.toJSON() }) });
-                if (!res.ok) throw new Error('HTTP ' + res.status);
+                if (!res.ok) {
+                    const j = await res.json().catch(() => ({}));
+                    throw new Error(`${step}: ${j.error || 'HTTP ' + res.status}`);
+                }
                 pushState.subscribed = true;
                 showToast('🔔 Notifiche attivate: ti avvisiamo a ogni nuovo muro!', 'success');
-            } catch (_) {
-                showToast('Attivazione notifiche non riuscita. Riprova più tardi.', 'error');
+            } catch (err) {
+                showToast(`Attivazione notifiche non riuscita (${String(err && err.message || err).slice(0, 90)}).`, 'error');
             } finally { pushState.busy = false; render(); }
         }
         async function disablePush() {

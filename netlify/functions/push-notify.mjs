@@ -2,7 +2,7 @@
 // Solo l'admin può chiamarla, e solo per muri del weekend di gara in corso o appena concluso
 // (da 3 giorni prima della gara a 7 giorni dopo): gli inserimenti di stagioni passate non notificano.
 import webpush from 'web-push';
-import { SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, ADMIN_EMAIL, json, adminHeaders, pushConfigured } from '../lib/push-common.mjs';
+import { SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, ADMIN_EMAIL, json, adminHeaders, pushConfigured, vapidKeys } from '../lib/push-common.mjs';
 
 const DAY = 24 * 3600 * 1000;
 
@@ -44,7 +44,8 @@ export default async (req) => {
   if (!inWindow) return json({ ok: true, skipped: 'fuori dal weekend di gara in corso' });
 
   // 3) invio a tutti gli iscritti
-  webpush.setVapidDetails(`mailto:${ADMIN_EMAIL}`, process.env.VAPID_PUBLIC_KEY, process.env.VAPID_PRIVATE_KEY);
+  const vk = vapidKeys();
+  webpush.setVapidDetails(`mailto:${ADMIN_EMAIL}`, vk.publicKey, vk.privateKey);
   const subsRes = await fetch(`${SUPABASE_URL}/rest/v1/push_subscriptions?select=endpoint,p256dh,auth`, { headers: adminHeaders(token) });
   if (!subsRes.ok) return json({ error: 'lettura iscritti non riuscita (' + subsRes.status + ')' }, 502);
   const subs = await subsRes.json();

@@ -19,8 +19,22 @@ export function adminHeaders(token, extra = {}) {
   return { apikey: SUPABASE_PUBLISHABLE_KEY, Authorization: `Bearer ${token}`, ...extra };
 }
 
+import { createECDH } from 'node:crypto';
+
+// La chiave pubblica viene ricavata dalla privata: così le due chiavi corrispondono sempre
+export function vapidKeys() {
+  const priv = String(process.env.VAPID_PRIVATE_KEY || '').trim();
+  if (!priv) return null;
+  try {
+    const ecdh = createECDH('prime256v1');
+    ecdh.setPrivateKey(Buffer.from(priv.replace(/-/g, '+').replace(/_/g, '/'), 'base64'));
+    const pub = ecdh.getPublicKey().toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+    return { publicKey: pub, privateKey: priv };
+  } catch (_) { return null; }
+}
+
 export function pushConfigured() {
-  return !!(process.env.VAPID_PUBLIC_KEY && process.env.VAPID_PRIVATE_KEY);
+  return !!vapidKeys();
 }
 
 export function validSubscription(sub) {
