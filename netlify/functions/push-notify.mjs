@@ -2,7 +2,7 @@
 // Solo l'admin può chiamarla, e solo per muri del weekend di gara in corso o appena concluso
 // (da 3 giorni prima della gara a 7 giorni dopo): gli inserimenti di stagioni passate non notificano.
 import webpush from 'web-push';
-import { SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, ADMIN_EMAIL, json, serviceHeaders, pushConfigured } from '../lib/push-common.mjs';
+import { SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, ADMIN_EMAIL, json, adminHeaders, pushConfigured } from '../lib/push-common.mjs';
 
 const DAY = 24 * 3600 * 1000;
 
@@ -45,7 +45,7 @@ export default async (req) => {
 
   // 3) invio a tutti gli iscritti
   webpush.setVapidDetails(`mailto:${ADMIN_EMAIL}`, process.env.VAPID_PUBLIC_KEY, process.env.VAPID_PRIVATE_KEY);
-  const subsRes = await fetch(`${SUPABASE_URL}/rest/v1/push_subscriptions?select=endpoint,p256dh,auth`, { headers: serviceHeaders() });
+  const subsRes = await fetch(`${SUPABASE_URL}/rest/v1/push_subscriptions?select=endpoint,p256dh,auth`, { headers: adminHeaders(token) });
   if (!subsRes.ok) return json({ error: 'lettura iscritti non riuscita (' + subsRes.status + ')' }, 502);
   const subs = await subsRes.json();
 
@@ -65,7 +65,7 @@ export default async (req) => {
   }));
   // pulizia iscrizioni scadute
   for (const endpoint of gone) {
-    await fetch(`${SUPABASE_URL}/rest/v1/push_subscriptions?endpoint=eq.${encodeURIComponent(endpoint)}`, { method: 'DELETE', headers: serviceHeaders() }).catch(() => {});
+    await fetch(`${SUPABASE_URL}/rest/v1/push_subscriptions?endpoint=eq.${encodeURIComponent(endpoint)}`, { method: 'DELETE', headers: adminHeaders(token) }).catch(() => {});
   }
   return json({ ok: true, sent, removed: gone.length });
 };

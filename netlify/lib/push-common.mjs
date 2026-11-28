@@ -1,6 +1,7 @@
 // Funzioni comuni per le notifiche push di Murodasolo F1.
-// Variabili d'ambiente richieste su Netlify:
-//   VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY, SUPABASE_SERVICE_KEY
+// Variabili d'ambiente richieste su Netlify: VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY
+// (nessuna chiave segreta di Supabase: iscrizioni tramite funzioni del database,
+//  lettura degli iscritti con l'accesso dell'admin)
 export const SUPABASE_URL = 'https://mhtmdghkvgykheacczvm.supabase.co';
 export const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_NmRf6XAOCvPg-kiXp8NvZQ_bCvQ00ez';
 export const ADMIN_EMAIL = 'emagammino@gmail.com';
@@ -9,16 +10,17 @@ export const json = (body, status = 200) => new Response(JSON.stringify(body), {
   status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' }
 });
 
-// Intestazioni per la chiave di servizio (nuovo formato sb_secret_ o vecchio service_role JWT)
-export function serviceHeaders(extra = {}) {
-  const key = String(process.env.SUPABASE_SERVICE_KEY || '').trim();
-  const h = { apikey: key, ...extra };
-  if (key && !key.startsWith('sb_')) h.Authorization = `Bearer ${key}`;
-  return h;
+// Richieste anonime (solo le funzioni del database pensate per gli iscritti)
+export function anonHeaders(extra = {}) {
+  return { apikey: SUPABASE_PUBLISHABLE_KEY, ...extra };
+}
+// Richieste con l'accesso dell'admin
+export function adminHeaders(token, extra = {}) {
+  return { apikey: SUPABASE_PUBLISHABLE_KEY, Authorization: `Bearer ${token}`, ...extra };
 }
 
 export function pushConfigured() {
-  return !!(process.env.VAPID_PUBLIC_KEY && process.env.VAPID_PRIVATE_KEY && process.env.SUPABASE_SERVICE_KEY);
+  return !!(process.env.VAPID_PUBLIC_KEY && process.env.VAPID_PRIVATE_KEY);
 }
 
 export function validSubscription(sub) {
