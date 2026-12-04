@@ -1103,9 +1103,9 @@
             if (mode !== 'sixToOne') return 1;
             const s = (session || '').toLowerCase();
             if (s.includes('race') || s.includes('gara')) return 6;
-            if (s === 'q1' || s === 'q2' || s === 'q3' || s.includes('qualif')) return 5;
-            if (s === 'sprint' || s === 'gara sprint') return 4;
+            if (s === 'sprint' || s === 'gara sprint') return 5;
             if (s.startsWith('sq') || s.includes('sprint qual') || s.includes('shootout')) return 3;
+            if (s === 'q1' || s === 'q2' || s === 'q3' || s.includes('qualif')) return 4;
             if (s === 'fp3' || s === 'pl3') return 2;
             return 1;
         }
