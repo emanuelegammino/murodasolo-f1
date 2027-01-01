@@ -1519,8 +1519,11 @@
             const cloned = JSON.parse(JSON.stringify(raw));
             if (fixPresetRosters(cloned.seasons)) rosterFixedNow = true;
             Object.values(cloned.seasons || {}).forEach(se => {
-                (se.calendar || []).forEach(c => { if (c.circuit) c.circuit = normalizeCircuitName(c.circuit); });
-                (se.logs || []).forEach(l => { if (l.circuit) l.circuit = normalizeCircuitName(l.circuit); });
+                [...(se.calendar || []), ...(se.logs || [])].forEach(x => {
+                    if (!x.circuit) return;
+                    const fixed = normalizeCircuitName(x.circuit);
+                    if (fixed !== x.circuit) { x.circuit = fixed; rosterFixedNow = true; }
+                });
             });
             if (applyTeamChanges(cloned.seasons)) rosterFixedNow = true;
             Object.keys(cloned.seasons).forEach(yr => {
