@@ -3439,11 +3439,24 @@
                         const lastHolder = out[out.length - 1];
                         const tag = `${normalizeGpName(l.gp)} ${l.year}`;
                         if (lastHolder && lastHolder.name === k) lastHolder.count = best;
-                        else out.push({ name: k, since: tag, count: best });
+                        else out.push({ name: k, since: tag, sinceKey: `${l.year}|${Number(l.round)}`, count: best });
                     }
                 });
                 // Periodo di detenzione: dal GP del sorpasso al GP in cui viene superato (o ancora in corso)
                 out.forEach((r, i) => { r.tag = out[i + 1] ? `da ${r.since} a ${out[i + 1].since}` : `da ${r.since} · record attuale`; });
+                // Durata in GP: dal GP del sorpasso fino al GP prima di essere superato (per l'attuale: fino all'ultimo GP disputato)
+                const allEv = [];
+                [...sortedKeys].sort((a, b) => Number(a) - Number(b)).forEach(yr => {
+                    const rounds = new Set((state.seasons[yr]?.calendar || CALENDARS_BY_YEAR[yr] || []).map(c => Number(c.round)).filter(Boolean));
+                    (state.seasons[yr]?.logs || []).forEach(x => { if (Number(x.round)) rounds.add(Number(x.round)); });
+                    [...rounds].sort((a, b) => a - b).forEach(r => allEv.push(`${yr}|${r}`));
+                });
+                const lastPlayed = all.length ? `${all[all.length - 1].year}|${Number(all[all.length - 1].round)}` : null;
+                out.forEach((r, i) => {
+                    const a = allEv.indexOf(r.sinceKey);
+                    const b = out[i + 1] ? allEv.indexOf(out[i + 1].sinceKey) : allEv.indexOf(lastPlayed) + 1;
+                    r.gps = (a >= 0 && b >= 0) ? Math.max(0, b - a) : 0;
+                });
                 return out;
             };
 
@@ -3479,10 +3492,13 @@
                 },
                 titleStats,
                 totalLists: { drivers: totalList('drivers'), constructors: totalList('constructors') },
-                recordChronos: {
-                    drivers: recordChrono(l => l.driverName),
-                    constructors: recordChrono(l => l.teamName || TEAM_NAME_MAP[(l.teamCode || '').toUpperCase()] || l.teamCode)
-                },
+                recordChronos: (() => {
+                    const d = recordChrono(l => l.driverName);
+                    const c = recordChrono(l => l.teamName || TEAM_NAME_MAP[(l.teamCode || '').toUpperCase()] || l.teamCode);
+                    const dur = (arr) => arr.map((r, i) => ({ name: r.name, tag: r.tag, count: r.gps, order: i }))
+                        .sort((a, b) => (b.count - a.count) || (a.order - b.order));
+                    return { drivers: d, constructors: c, durationDrivers: dur(d), durationConstructors: dur(c) };
+                })(),
                 otherRecords,
                 seasonRecords,
                 pairRecords,
@@ -3679,6 +3695,7 @@
                         { id: 'm_num', label: 'Per numero', list: stats.totalLists.drivers },
                         { id: 'm_chr', label: 'Cronologia', list: stats.allMuriChrono.drivers, ordered: false },
                         { id: 'm_rchr', label: 'Cronologia del record', list: stats.recordChronos.drivers, ordered: false },
+                        { id: 'm_rdur', label: 'GP da detentore del record', list: stats.recordChronos.durationDrivers },
                         ...(allTime ? [{ id: 'm_season', label: 'In una stagione', list: sr.total }] : []),
                         { id: 'm_consec', label: 'Consecutivamente', list: o.streak, unit: ['GP', 'GP'] },
                         { id: 'm_weekend', label: 'In un weekend', list: o.weekend },
@@ -3706,6 +3723,7 @@
                         { id: 'm_num', label: 'Per numero', list: stats.totalLists.constructors },
                         { id: 'm_chr', label: 'Cronologia', list: stats.allMuriChrono.constructors, ordered: false },
                         { id: 'm_rchr', label: 'Cronologia del record', list: stats.recordChronos.constructors, ordered: false },
+                        { id: 'm_rdur', label: 'GP da detentore del record', list: stats.recordChronos.durationConstructors },
                         ...(allTime ? [{ id: 'm_season', label: 'In una stagione', list: sr.total }] : []),
                         { id: 'm_pair', label: 'Coppia di compagni di squadra in una stagione', list: o.pair },
                         { id: 'm_dblw', label: 'Doppietta nello stesso weekend', list: o.doubleWeekend, unit: ['volta', 'volte'] },
