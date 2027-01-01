@@ -3545,7 +3545,7 @@
             };
 
             const sessionSection = {
-                title: 'Per sessione', desc: tab === 'gps' ? 'GP e singole edizioni con più muri in ogni sessione' : 'Muri in gara, qualifiche, prove libere e sprint', items: tab === 'gps' ? [
+                title: 'Per sessione', icon: 'fa-stopwatch text-sky-400', items: tab === 'gps' ? [
                     { id: 's_race', label: 'In gara', list: mapSimple(stats.sessionRankings.gps.race) },
                     { id: 's_quali', label: 'In qualifica', list: mapSimple(stats.sessionRankings.gps.quali) },
                     { id: 's_fp', label: 'In prova libera', list: mapSimple(stats.sessionRankings.gps.fp) },
@@ -3571,7 +3571,7 @@
             };
             const cond = stats.conditionRankings[tab];
             const condSection = {
-                title: 'Condizioni della pista', desc: `☀️ ${cond.totalDry} muri sull'asciutto · 🌧️ ${cond.totalWet} sul bagnato`, items: [
+                title: 'Condizioni della pista', icon: 'fa-cloud-sun-rain text-amber-300', intro: `☀️ ${cond.totalDry} muri sull'asciutto · 🌧️ ${cond.totalWet} sul bagnato`, items: [
                     { id: 'c_wet', label: 'Sul bagnato', list: mapSimple(cond.wet) },
                     { id: 'c_dry', label: "Sull'asciutto", list: mapSimple(cond.dry) }
                 ]
@@ -3581,7 +3581,7 @@
             if (tab === 'drivers') {
                 const o = stats.otherRecords.drivers;
                 sections = [titlesSection, {
-                    title: 'Muri', desc: 'Classifiche e curiosità sui muri dei piloti', items: [
+                    title: 'Muri', icon: 'fa-burst text-[#EF4444]', items: [
                         { id: 'm_num', label: 'Per numero', list: stats.totalLists.drivers },
                         { id: 'm_chr', label: 'Cronologia', list: stats.recordChronos.drivers, ordered: false },
                         ...(allTime ? [{ id: 'm_season', label: 'In una stagione', list: sr.total }] : []),
@@ -3603,7 +3603,7 @@
             } else if (tab === 'constructors') {
                 const o = stats.otherRecords.constructors;
                 sections = [titlesSection, {
-                    title: 'Muri', desc: 'Classifiche e curiosità sui muri delle scuderie', items: [
+                    title: 'Muri', icon: 'fa-burst text-[#EF4444]', items: [
                         { id: 'm_num', label: 'Per numero', list: stats.totalLists.constructors },
                         { id: 'm_chr', label: 'Cronologia', list: stats.recordChronos.constructors, ordered: false },
                         ...(allTime ? [{ id: 'm_season', label: 'In una stagione', list: sr.total }] : []),
@@ -3616,14 +3616,14 @@
             } else {
                 const o = stats.otherRecords.gps;
                 sections = [titlesSection, {
-                    title: 'Muri', desc: 'I Gran Premi, i circuiti e le sessioni più distruttive', items: [
+                    title: 'Muri', icon: 'fa-burst text-[#EF4444]', items: [
                         { id: 'm_gp', label: 'Per Gran Premio', list: mapTotals(stats.gpOverall) },
                         { id: 'm_circ', label: 'Per circuito', list: mapTotals(stats.circuitOverall) },
                         ...(allTime ? [{ id: 'm_ed', label: 'In una singola edizione', list: stats.editionRankings.weekend.map(x => ({ name: x.gp, tag: x.year, count: x.count })) }] : []),
                         { id: 'm_ses', label: 'In una singola sessione', list: o.session }
                     ]
                 }, {
-                    title: 'Stagioni', desc: 'Quanto è stata distruttiva ogni stagione', items: [
+                    title: 'Stagioni', icon: 'fa-calendar-days text-emerald-400', items: [
                         { id: 'y_avg', label: 'Muri per GP', list: o.seasonAvg },
                         { id: 'y_pct', label: 'GP con almeno un muro', list: o.seasonPct },
                         { id: 'y_streak', label: 'GP consecutivi con almeno un muro', list: o.streak, unit: ['GP', 'GP'] }
@@ -3642,7 +3642,7 @@
                     <button type="button" data-action="toggle-stat-card" data-key="${escapeHtml(sKey)}"
                         class="w-full px-4 py-4 flex items-center justify-between gap-3 text-left cursor-pointer ${sec.trophy ? 'bg-gradient-to-r from-amber-500/15 to-transparent' : ''} ${open ? 'border-b border-[#232B42]' : ''}">
                         <div class="flex items-center gap-3 min-w-0">
-                            ${sec.trophy ? '<i class="fa-solid fa-trophy text-amber-400 text-xl"></i>' : ''}
+                            ${sec.trophy ? '<i class="fa-solid fa-trophy text-amber-400 text-xl"></i>' : sec.icon ? `<i class="fa-solid ${sec.icon} text-xl"></i>` : ''}
                             <div class="min-w-0">
                                 <h3 class="text-sm sm:text-base font-black uppercase tracking-wide text-white">${escapeHtml(sec.title)}</h3>
                                 ${sec.desc ? `<p class="text-[11px] font-mono text-gray-400 mt-0.5">${escapeHtml(sec.desc)}</p>` : ''}
@@ -3650,6 +3650,7 @@
                         </div>
                         <i class="fa-solid fa-chevron-down text-xs text-gray-400 transition-transform ${open ? 'rotate-180' : ''}"></i>
                     </button>
+                    ${(open && sec.intro) ? `<div class="px-4 pt-3 pb-1 text-[11px] font-mono text-gray-400">${escapeHtml(sec.intro)}</div>` : ''}
                     ${open ? `<div class="divide-y divide-[#232B42]/70">${sec.items.map(it => {
                         const iKey = `${tab}|item|${sec.title}|${it.id}`;
                         const iOpen = !!state.openStatCards[iKey];
