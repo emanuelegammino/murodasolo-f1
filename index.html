@@ -1571,6 +1571,7 @@
             activeView: 'ALL_TIME', // 'ALL_TIME' | 'STATS' | '<anno>'
             scoringMode: 'oneToOne', // 'oneToOne' | 'sixToOne'
             mode: 'muri', // 'muri' | 'sbinnala' (sezione testacoda, solo admin)
+            openStatCards: {}, // riquadri statistiche aperti (chiusi di default)
             realSeasons: null,
 
             isAdmin: (() => {
@@ -3205,6 +3206,30 @@
             };
         }
 
+        // Statistiche: ogni riquadro si apre/chiude toccando il titolo (chiusi di default)
+        function applyStatCardCollapse(root) {
+            root.querySelectorAll('div.rounded-3xl.overflow-hidden').forEach(card => {
+                const header = card.firstElementChild;
+                const h3 = header && header.querySelector('h3');
+                if (!h3) return;
+                const key = `${state.statsTab}|${h3.textContent.replace(/\s+/g, ' ').trim()}`;
+                const open = !!state.openStatCards[key];
+                header.setAttribute('data-action', 'toggle-stat-card');
+                header.setAttribute('data-key', key);
+                header.style.cursor = 'pointer';
+                header.style.position = 'relative';
+                header.style.paddingRight = '2.75rem';
+                const chev = document.createElement('i');
+                chev.className = 'fa-solid fa-chevron-down text-gray-400';
+                chev.style.cssText = `position:absolute;right:1rem;top:50%;transform:translateY(-50%)${open ? ' rotate(180deg)' : ''};transition:transform .15s;font-size:12px`;
+                header.appendChild(chev);
+                if (!open) {
+                    header.classList.remove('border-b');
+                    Array.from(card.children).forEach(ch => { if (ch !== header) ch.hidden = true; });
+                }
+            });
+        }
+
         // Riquadro record con righe espandibili (leader + classifica completa)
         function renderRecordCard({ title, subtitle, listLabel, rows }) {
             const six = state.scoringMode === 'sixToOne';
@@ -3727,7 +3752,7 @@
 
                 const hofTitle = state.statsTab === 'gps'
                     ? "GP più Distruttivo dell'Anno"
-                    : 'Titoli Mondiali Murodasolo';
+                    : 'Titoli Mondiali';
 
                 const rankings = stats.sessionRankings[state.statsTab];
                 const sessionRows = [
@@ -5166,6 +5191,7 @@
 
             html += `</div>`;
             root.innerHTML = html;
+            if (state.activeView === 'STATS') applyStatCardCollapse(root);
             if (state.mode === 'sbinnala') applySpinWording(root);
             root.querySelectorAll('[data-scroll-key]').forEach(el => {
                 const k = el.getAttribute('data-scroll-key');
@@ -5462,6 +5488,10 @@
                         showToast('Episodio eliminato e classifiche aggiornate.', 'info');
                     }
                 });
+            } else if (action === 'toggle-stat-card') {
+                const k = btn.getAttribute('data-key');
+                state.openStatCards = { ...state.openStatCards, [k]: !state.openStatCards[k] };
+                render();
             } else if (action === 'spin-on') {
                 enterSpinMode();
                 showToast('Modalità Sbinnala: la vedi solo tu.', 'info');
