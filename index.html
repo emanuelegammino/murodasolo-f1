@@ -3206,14 +3206,61 @@
             };
         }
 
-        // Statistiche: ogni riquadro si apre/chiude toccando il titolo (chiusi di default)
+        // Statistiche: intestazioni uniformi (titolo + breve descrizione) e riquadri a tendina, chiusi di default
+        function statDescription(title) {
+            const t = title.toLowerCase();
+            const who = state.statsTab === 'drivers' ? 'Il pilota' : state.statsTab === 'constructors' ? 'La scuderia' : 'Il GP';
+            if (t.startsWith('titoli mondiali')) return '';
+            if (t.includes('distruttivo dell')) return 'Il GP con più muri di ogni stagione conclusa';
+            if (t === 'record per sessione') return `${who} con più muri in gara, qualifiche, prove libere e sprint`;
+            if (t === 'record in una singola stagione') return `${who} con più muri in un solo campionato`;
+            if (t.startsWith('record pilota con scuderia')) return 'Più muri con la stessa scuderia o lo stesso motore';
+            if (t.startsWith('incidenza')) return 'Muri in rapporto ai GP disputati';
+            if (t.startsWith('record per condizioni')) return `${who} con più muri sull'asciutto e sul bagnato`;
+            if (t === 'record per singola edizione') return 'Il singolo GP (con anno) con più muri';
+            if (t.startsWith('gran premi più')) return 'I GP con più muri nel periodo scelto';
+            if (t.startsWith('circuiti più')) return 'I circuiti con più muri nel periodo scelto';
+            return '';
+        }
         function applyStatCardCollapse(root) {
             root.querySelectorAll('div.rounded-3xl.overflow-hidden').forEach(card => {
                 const header = card.firstElementChild;
                 const h3 = header && header.querySelector('h3');
                 if (!h3) return;
-                const key = `${state.statsTab}|${h3.textContent.replace(/\s+/g, ' ').trim()}`;
+                const title = h3.textContent.replace(/\s+/g, ' ').trim();
+                const key = `${state.statsTab}|${title}`;
                 const open = !!state.openStatCards[key];
+
+                // Intestazione uniforme: solo titolo + descrizione (i contatori passano dentro il riquadro)
+                const isTitles = title.toLowerCase().startsWith('titoli mondiali');
+                const chips = header.querySelector('.rounded-lg') ? header.querySelector('.rounded-lg').parentElement : null;
+                const desc = statDescription(title);
+                const wrap = document.createElement('div');
+                wrap.className = 'flex items-center gap-3 min-w-0';
+                if (isTitles) {
+                    const icon = header.querySelector('i.fa-trophy');
+                    if (icon) wrap.appendChild(icon);
+                }
+                const textBox = document.createElement('div');
+                textBox.className = 'min-w-0';
+                textBox.appendChild(h3);
+                if (desc) {
+                    const p = document.createElement('p');
+                    p.className = 'text-[11px] font-mono text-gray-400 mt-0.5';
+                    p.textContent = desc;
+                    textBox.appendChild(p);
+                }
+                wrap.appendChild(textBox);
+                header.className = `px-4 py-4 border-b border-[#232B42]${isTitles ? ' bg-gradient-to-r from-amber-500/15 to-transparent' : ''}`;
+                header.innerHTML = '';
+                header.appendChild(wrap);
+                if (chips && chips !== header) {
+                    const box = document.createElement('div');
+                    box.className = 'px-4 pt-3 pb-1';
+                    box.appendChild(chips);
+                    header.insertAdjacentElement('afterend', box);
+                }
+
                 header.setAttribute('data-action', 'toggle-stat-card');
                 header.setAttribute('data-key', key);
                 header.style.cursor = 'pointer';
@@ -3225,7 +3272,7 @@
                 header.appendChild(chev);
                 if (!open) {
                     header.classList.remove('border-b');
-                    Array.from(card.children).forEach(ch => { if (ch !== header) ch.hidden = true; });
+                    Array.from(card.children).forEach(ch => { if (ch !== header) ch.style.display = 'none'; });
                 }
             });
         }
@@ -4046,7 +4093,7 @@
                                                     <span class="text-sm font-extrabold text-white truncate">${escapeHtml(leader.name)}</span>
                                                     <i class="fa-solid fa-chevron-down text-xs text-gray-400 transition-transform ${isOpen ? 'rotate-180' : ''}"></i>
                                                 </div>
-                                                <div class="text-[11px] font-mono text-gray-400 mt-0.5">${leader.muri} muri in ${leader.gp} GP</div>
+                                                <div class="text-[11px] font-mono text-gray-400 mt-0.5">${leader.muri} ${leader.muri === 1 ? 'muro' : 'muri'} in ${leader.gp} GP</div>
                                             </div>
                                             <span class="px-2.5 h-10 rounded-2xl bg-[#0B0E14] border border-[#232B42] flex items-center justify-center font-mono text-sm font-black text-white shrink-0">${escapeHtml(formatIncidence(leader.muri, leader.gp))}</span>
                                         </button>
