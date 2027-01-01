@@ -3657,10 +3657,9 @@
                         const leader = list[0];
                         const leadVal = leader ? (leader.display || leader.count) : null;
                         const ties = (leader && it.ordered !== false) ? list.filter(e => (e.display || e.count) === leadVal) : (leader ? [leader] : []);
-                        const shortTag = leader && leader.tag && String(leader.tag).length <= 14 ? ` · ${leader.tag}` : '';
                         const leaderLabel = it.message ? it.message
                             : !leader ? 'Nessun episodio'
-                            : ties.length === 1 ? `${leader.name}${shortTag}`
+                            : ties.length === 1 ? leader.name
                             : `${ties.length} a pari merito`;
                         return `
                             <div>
