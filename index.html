@@ -3378,14 +3378,25 @@
                     if (cnt[k] > best) {
                         best = cnt[k];
                         const lastHolder = out[out.length - 1];
-                        // Una riga per ogni sorpasso: GP in cui diventa recordman e muri in quel momento
-                        if (!lastHolder || lastHolder.name !== k) out.push({ name: k, tag: `${normalizeGpName(l.gp)} ${l.year}`, count: best });
+                        const tag = `${normalizeGpName(l.gp)} ${l.year}`;
+                        if (lastHolder && lastHolder.name === k) { lastHolder.count = best; lastHolder.tag = `da ${lastHolder.since} a ${tag}`; }
+                        else out.push({ name: k, since: tag, tag: `da ${tag}`, count: best });
                     }
                 });
                 return out.reverse();
             };
 
+            // Cronologia di tutti i muri del periodo (dal più recente), con numero progressivo
+            const sortedPeriod = [...periodLogs].sort((a, b) => chrono(a) - chrono(b));
+            const allMuriChrono = (nameFn) => sortedPeriod.map((l, i) => ({
+                num: i + 1, name: nameFn(l), tag: `${normalizeGpName(l.gp)} · ${sessionLabel(l.session)}`, display: String(l.year)
+            })).reverse();
+
             return {
+                allMuriChrono: {
+                    drivers: allMuriChrono(l => l.driverName),
+                    constructors: allMuriChrono(l => l.teamName || TEAM_NAME_MAP[(l.teamCode || '').toUpperCase()] || l.teamCode)
+                },
                 titleStats,
                 totalLists: { drivers: totalList('drivers'), constructors: totalList('constructors') },
                 recordChronos: {
@@ -3582,7 +3593,8 @@
                 sections = [titlesSection, {
                     title: 'Muri', icon: 'fa-burst text-[#EF4444]', items: [
                         { id: 'm_num', label: 'Per numero', list: stats.totalLists.drivers },
-                        { id: 'm_chr', label: 'Cronologia', list: stats.recordChronos.drivers, ordered: false },
+                        { id: 'm_chr', label: 'Cronologia', list: stats.allMuriChrono.drivers, ordered: false },
+                        { id: 'm_rchr', label: 'Cronologia del record', list: stats.recordChronos.drivers, ordered: false },
                         ...(allTime ? [{ id: 'm_season', label: 'In una stagione', list: sr.total }] : []),
                         { id: 'm_consec', label: 'Consecutivamente', list: o.streak, unit: ['GP', 'GP'] },
                         { id: 'm_weekend', label: 'In un weekend', list: o.weekend },
@@ -3604,7 +3616,8 @@
                 sections = [titlesSection, {
                     title: 'Muri', icon: 'fa-burst text-[#EF4444]', items: [
                         { id: 'm_num', label: 'Per numero', list: stats.totalLists.constructors },
-                        { id: 'm_chr', label: 'Cronologia', list: stats.recordChronos.constructors, ordered: false },
+                        { id: 'm_chr', label: 'Cronologia', list: stats.allMuriChrono.constructors, ordered: false },
+                        { id: 'm_rchr', label: 'Cronologia del record', list: stats.recordChronos.constructors, ordered: false },
                         ...(allTime ? [{ id: 'm_season', label: 'In una stagione', list: sr.total }] : []),
                         { id: 'm_pair', label: 'Coppia di compagni di squadra in una stagione', list: o.pair },
                         { id: 'm_dblw', label: 'Doppietta nello stesso weekend', list: o.doubleWeekend, unit: ['volta', 'volte'] },
@@ -3676,7 +3689,7 @@
                                             ${list.map((e, idx) => `
                                                 <div class="w-full px-3 py-2 rounded-xl bg-[#131823] border border-[#232B42] flex items-center justify-between gap-2 text-xs">
                                                     <div class="flex items-center gap-2.5 min-w-0">
-                                                        ${it.ordered === false ? '' : `<span class="font-mono text-[11px] font-bold text-gray-400 w-6 shrink-0">${idx + 1}</span>`}
+                                                        ${e.num != null ? `<span class="font-mono text-[11px] font-bold text-gray-400 shrink-0" style="min-width:1.5rem">${e.num}</span>` : it.ordered === false ? '' : `<span class="font-mono text-[11px] font-bold text-gray-400 w-6 shrink-0">${idx + 1}</span>`}
                                                         <span class="font-bold text-white" style="flex-shrink:0">${escapeHtml(e.name)}</span>
                                                         ${e.tag ? `<span class="px-1.5 py-0.5 rounded bg-[#0B0E14] border border-[#232B42] font-mono text-[10px] text-gray-400 truncate min-w-0">${escapeHtml(e.tag)}</span>` : ''}
                                                     </div>
