@@ -2079,9 +2079,9 @@
 
                     ${B ? `
                         <div class="grid grid-cols-[1fr_auto_1fr] items-center gap-2 text-xs font-bold">
-                            <div class="flex items-center gap-1.5 min-w-0"><span class="w-2.5 h-2.5 rounded-full shrink-0" style="background-color:${colA}"></span><span class="text-white truncate">${escapeHtml(A.name)}</span></div>
+                            <div class="flex items-center gap-1.5 min-w-0"><span class="w-2.5 h-2.5 rounded-full shrink-0" style="background-color:${colA}"></span><span class="text-white break-words">${escapeHtml(A.name)}</span></div>
                             <span class="text-gray-500 font-mono">vs</span>
-                            <div class="flex items-center gap-1.5 justify-end min-w-0"><span class="text-white truncate">${escapeHtml(B.name)}</span><span class="w-2.5 h-2.5 rounded-full shrink-0" style="background-color:${colB2}"></span></div>
+                            <div class="flex items-center gap-1.5 justify-end min-w-0"><span class="text-white break-words">${escapeHtml(B.name)}</span><span class="w-2.5 h-2.5 rounded-full shrink-0" style="background-color:${colB2}"></span></div>
                         </div>
                     ` : ''}
 
@@ -2205,6 +2205,12 @@
             const SANS = "Inter, 'Segoe UI', Roboto, Arial, sans-serif";
             const MONO = "'JetBrains Mono', ui-monospace, Consolas, monospace";
             const rr = (x, y, w, h, r) => { g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); };
+            // Riduce il carattere finché il testo entra per intero (niente "…" salvo casi estremi)
+            const fitFont = (text, maxW, weight, size, family, minSize = 18) => {
+                let sz = size; g.font = `${weight} ${sz}px ${family}`;
+                while (sz > minSize && g.measureText(String(text)).width > maxW) { sz -= 1; g.font = `${weight} ${sz}px ${family}`; }
+                return fit(text, maxW);
+            };
             const fit = (text, maxW) => { let t = String(text); if (g.measureText(t).width <= maxW) return t; while (t.length > 1 && g.measureText(t + '…').width > maxW) t = t.slice(0, -1); return t + '…'; };
 
             // sfondo con griglia di puntini
@@ -2243,7 +2249,7 @@
             g.fillText(title, 96, 276);
             g.fillStyle = '#FCD34D'; g.font = `800 30px ${SANS}`;
             g.fillText(sub, 96, 324);
-            if (lastGpLabel) { g.fillStyle = '#9CA3AF'; g.font = `600 24px ${MONO}`; g.fillText(fit(lastGpLabel, W - 160), 96, 362); }
+            if (lastGpLabel) { g.fillStyle = '#9CA3AF'; g.fillText(fitFont(lastGpLabel, W - 160, 600, 24, MONO, 16), 96, 362); }
 
             // righe
             const top = 392, rowH = 66, left = 64, right = W - 64;
@@ -2264,9 +2270,9 @@
                 // barra colore scuderia
                 g.fillStyle = r.color; rr(left + 84, cy - 20, 8, 40, 4); g.fill();
                 // nome
-                g.fillStyle = '#FFFFFF'; g.font = `800 32px ${SANS}`;
+                g.fillStyle = '#FFFFFF';
                 const nameMax = right - (left + 108) - 260;
-                const nameTxt = fit(r.name, nameMax);
+                const nameTxt = fitFont(r.name, nameMax, 800, 32, SANS, 20);
                 g.fillText(nameTxt, left + 108, cy + 11);
                 if (r.tag) {
                     const nx = left + 108 + g.measureText(nameTxt).width + 16;
@@ -3688,10 +3694,12 @@
                                         : `<div class="flex flex-col gap-1.5 max-h-80 overflow-y-auto pr-1 pt-1">
                                             ${list.map((e, idx) => `
                                                 <div class="w-full px-3 py-2 rounded-xl bg-[#131823] border border-[#232B42] flex items-center justify-between gap-2 text-xs">
-                                                    <div class="flex items-center gap-2.5 min-w-0">
+                                                    <div class="flex items-start gap-2.5 min-w-0">
                                                         ${e.num != null ? `<span class="font-mono text-[11px] font-bold text-gray-400 shrink-0" style="min-width:1.5rem">${e.num}</span>` : it.ordered === false ? '' : `<span class="font-mono text-[11px] font-bold text-gray-400 w-6 shrink-0">${idx + 1}</span>`}
-                                                        <span class="font-bold text-white" style="flex-shrink:0">${escapeHtml(e.name)}</span>
-                                                        ${e.tag ? `<span class="px-1.5 py-0.5 rounded bg-[#0B0E14] border border-[#232B42] font-mono text-[10px] text-gray-400 truncate min-w-0">${escapeHtml(e.tag)}</span>` : ''}
+                                                        <div class="min-w-0">
+                                                            <div class="font-bold text-white break-words">${escapeHtml(e.name)}</div>
+                                                            ${e.tag ? `<div class="font-mono text-[10px] text-gray-400 mt-0.5 break-words">${escapeHtml(e.tag)}</div>` : ''}
+                                                        </div>
                                                     </div>
                                                     <span class="font-mono font-extrabold text-amber-300 shrink-0 ml-2">${escapeHtml(valueOf(e))}</span>
                                                 </div>`).join('')}
@@ -3762,7 +3770,7 @@
                                                     <div class="w-full px-3 py-2 rounded-xl bg-[#131823] border border-[#232B42] flex items-center justify-between text-xs">
                                                         <div class="flex items-center gap-2.5 min-w-0">
                                                             <span class="font-mono text-[11px] font-bold text-gray-400 w-6 shrink-0">#${idx + 1}</span>
-                                                            <span class="font-bold text-white truncate">${escapeHtml(e.name)}</span>
+                                                            <span class="font-bold text-white break-words">${escapeHtml(e.name)}</span>
                                                             ${e.tag ? `<span class="px-1.5 py-0.5 rounded bg-[#0B0E14] border border-[#232B42] font-mono text-[10px] text-gray-400 shrink-0">${escapeHtml(e.tag)}</span>` : ''}
                                                         </div>
                                                         <span class="font-mono font-extrabold text-amber-300 shrink-0 ml-2">${e.display || (r.unit ? `${e.count} ${e.count === 1 ? r.unit[0] : r.unit[1]}` : `${e.count} ${e.count === 1 ? 'muro' : 'muri'}${(six && e.points != null) ? ` · ${e.points} pt` : ''}`)}</span>
@@ -3949,10 +3957,10 @@
                                         </span>
                                     ` : ''}
                                 </div>
-                                <p class="text-xs sm:text-sm font-mono font-semibold text-gray-200 mt-1 leading-tight truncate">
+                                <p class="text-xs sm:text-sm font-mono font-semibold text-gray-200 mt-1 leading-tight break-words">
                                     ${escapeHtml(headerRow1)}
                                 </p>
-                                <p class="text-[11px] sm:text-xs font-mono text-gray-400 mt-0.5 leading-tight truncate">
+                                <p class="text-[11px] sm:text-xs font-mono text-gray-400 mt-0.5 leading-tight break-words">
                                     ${escapeHtml(headerRow2)}
                                 </p>
                             </div>
@@ -4519,7 +4527,7 @@
                         <div class="bg-[#131823] border border-[#232B42] rounded-3xl px-5 py-4 flex items-center justify-between">
                             <div class="min-w-0 pr-3">
                                 <div class="text-[11px] font-mono font-bold uppercase tracking-wider text-gray-400">Leader Piloti</div>
-                                <div class="text-xl font-black text-amber-400 mt-1 truncate">${topDriver ? escapeHtml(topDriver.name) : '—'}</div>
+                                <div class="text-xl font-black text-amber-400 mt-1 break-words">${topDriver ? escapeHtml(topDriver.name) : '—'}</div>
                                 ${topDriver ? `
                                     <div class="text-xs font-mono text-gray-400 mt-0.5">
                                         ${state.scoringMode === 'sixToOne' ? `${topDriver.totalPoints} punti` : `${topDriver.totalCrashes} muridasolo`} (${escapeHtml(state.activeView !== 'ALL_TIME' && state.activeView !== 'STATS' ? seasonTeamCodes(state.activeView, topDriver.name, topDriver.latestTeamCode).join(' / ') : topDriver.latestTeamCode)})
@@ -4534,7 +4542,7 @@
                         <div class="bg-[#131823] border border-[#232B42] rounded-3xl px-5 py-4 flex items-center justify-between">
                             <div class="min-w-0 pr-3">
                                 <div class="text-[11px] font-mono font-bold uppercase tracking-wider text-gray-400">Leader Costruttori</div>
-                                <div class="text-xl font-black text-white mt-1 truncate">${topConstructor ? escapeHtml(topConstructor.name) : '—'}</div>
+                                <div class="text-xl font-black text-white mt-1 break-words">${topConstructor ? escapeHtml(topConstructor.name) : '—'}</div>
                                 ${topConstructor ? `
                                     <div class="text-xs font-mono text-gray-400 mt-0.5">
                                         ${state.scoringMode === 'sixToOne' ? `${topConstructor.points} punti` : `${topConstructor.crashes} muridasolo`}
@@ -4596,7 +4604,7 @@
                                                 <div class="flex items-center gap-3 min-w-0">
                                                     <span class="w-6 text-center font-mono text-xs font-bold text-gray-400 shrink-0">${medal}</span>
                                                     <span class="w-1.5 h-6 rounded-full shrink-0" style="background-color: ${teamColor}"></span>
-                                                    <span class="text-sm font-extrabold text-white truncate">${escapeHtml(d.name)}</span>
+                                                    <span class="text-sm font-extrabold text-white break-words">${escapeHtml(d.name)}</span>
                                                     ${state.activeView !== 'ALL_TIME' ? `
                                                         ${seasonTeamCodes(state.activeView, d.name, d.latestTeamCode).map(code => `<span class="px-1.5 py-0.5 rounded bg-[#0B0E14] border border-[#232B42] font-mono text-[10px] text-gray-400 shrink-0">${escapeHtml(code)}</span>`).join('')}
                                                     ` : ''}
@@ -4711,7 +4719,7 @@
                                                 <div class="flex items-center gap-3 min-w-0">
                                                     <span class="w-6 text-center font-mono text-xs font-bold text-gray-400 shrink-0">${medal}</span>
                                                     <span class="w-1.5 h-6 rounded-full shrink-0" style="background-color: ${c.color}"></span>
-                                                    <span class="text-sm font-extrabold text-white truncate">${escapeHtml(c.name)}</span>
+                                                    <span class="text-sm font-extrabold text-white break-words">${escapeHtml(c.name)}</span>
                                                     <i class="fa-solid fa-chevron-down text-xs text-gray-400 transition-transform shrink-0 ${isExpanded ? 'rotate-180' : ''}"></i>
                                                 </div>
                                                 <span class="font-mono text-base font-black text-white shrink-0">${metric}</span>
@@ -4730,8 +4738,8 @@
                                                         .map(dB => `
                                                         <div class="w-full px-3.5 py-2.5 rounded-2xl bg-[#131823] border border-[#232B42] flex items-center justify-between gap-2 text-xs">
                                                             <div class="min-w-0">
-                                                                <p class="font-extrabold text-white truncate">${escapeHtml(dB.name)}</p>
-                                                                <p class="text-[11px] font-mono text-gray-400 truncate">${escapeHtml(dB.codes.join(' · '))}${state.activeView === 'ALL_TIME' ? ' • ' + escapeHtml(dB.years.sort().join(', ')) : ''}</p>
+                                                                <p class="font-extrabold text-white break-words">${escapeHtml(dB.name)}</p>
+                                                                <p class="text-[11px] font-mono text-gray-400 break-words">${escapeHtml(dB.codes.join(' · '))}${state.activeView === 'ALL_TIME' ? ' • ' + escapeHtml(dB.years.sort().join(', ')) : ''}</p>
                                                             </div>
                                                             <span class="font-mono font-extrabold text-amber-300 shrink-0">
                                                                 ${state.scoringMode === 'sixToOne' ? `${dB.points} pt` : `${dB.crashes} ${dB.crashes === 1 ? 'muro' : 'muri'}`}
