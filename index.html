@@ -3585,7 +3585,7 @@
                         { id: 'm_num', label: 'Per numero', list: stats.totalLists.drivers },
                         { id: 'm_chr', label: 'Cronologia', list: stats.recordChronos.drivers, ordered: false },
                         ...(allTime ? [{ id: 'm_season', label: 'In una stagione', list: sr.total }] : []),
-                        { id: 'm_consec', label: 'Consecutivamente', hint: 'GP di fila con almeno un muro', list: o.streak, unit: ['GP', 'GP'] },
+                        { id: 'm_consec', label: 'Consecutivamente', list: o.streak, unit: ['GP', 'GP'] },
                         { id: 'm_weekend', label: 'In un weekend', list: o.weekend },
                         { id: 'm_gp', label: 'Nello stesso Gran Premio', list: o.sameGp },
                         { id: 'm_repeat', label: 'Nello stesso Gran Premio, anni di fila', list: o.repeat, unit: ['anno', 'anni'] },
@@ -3596,8 +3596,8 @@
                         { id: 'm_seasons', label: 'In più stagioni diverse', list: o.seasons, unit: ['stagione', 'stagioni'] },
                         { id: 'm_gps', label: 'In più Gran Premi diversi', list: o.gps, unit: ['GP', 'GP'] },
                         Array.isArray(incidence)
-                            ? { id: 'm_inc', label: 'Per GP disputato', hint: 'Muri in rapporto ai GP disputati', list: incidence }
-                            : { id: 'm_inc', label: 'Per GP disputato', hint: 'Muri in rapporto ai GP disputati', message: incidence.message }
+                            ? { id: 'm_inc', label: 'Per GP disputato', list: incidence }
+                            : { id: 'm_inc', label: 'Per GP disputato', message: incidence.message }
                     ]
                 }, sessionSection, condSection];
             } else if (tab === 'constructors') {
@@ -3666,17 +3666,10 @@
                             <div>
                                 <button type="button" data-action="toggle-stat-card" data-key="${escapeHtml(iKey)}"
                                     class="w-full px-4 py-3.5 hover:bg-[#192033] flex items-center justify-between gap-3 text-left cursor-pointer">
-                                    <div class="min-w-0">
-                                        <div class="text-[11px] font-mono font-bold uppercase tracking-wider text-gray-400">${escapeHtml(it.label)}</div>
-                                        <div class="flex items-center gap-2 mt-1">
-                                            <span class="text-sm font-extrabold text-white leading-snug">${escapeHtml(leaderLabel)}</span>
-                                            ${leader ? `<i class="fa-solid fa-chevron-down text-xs text-gray-400 transition-transform ${iOpen ? 'rotate-180' : ''}"></i>` : ''}
-                                        </div>
-                                        ${it.hint ? `<div class="text-[11px] font-mono text-gray-400 mt-0.5">${escapeHtml(it.hint)}</div>` : ''}
-                                    </div>
-                                    ${leader ? `<span style="min-width:2.5rem" class="px-2 h-10 rounded-2xl bg-[#0B0E14] border border-[#232B42] flex items-center justify-center font-mono text-sm font-black text-white shrink-0">${escapeHtml(String(leadVal))}</span>` : ''}
+                                    <span class="text-xs font-mono font-bold uppercase tracking-wider text-gray-200">${escapeHtml(it.label)}</span>
+                                    <i class="fa-solid fa-chevron-down text-xs text-gray-400 transition-transform shrink-0 ${iOpen ? 'rotate-180' : ''}"></i>
                                 </button>
-                                ${(iOpen && leader) ? `
+                                ${iOpen ? `
                                     <div class="px-4 pb-4 pt-2 bg-[#0B0E14]/70 border-t border-[#232B42]/50 fade-in">
                                         ${it.message ? `<p class="text-xs text-gray-400 py-2">${escapeHtml(it.message)}</p>`
                                         : !list.length ? '<p class="text-xs text-gray-400 py-2">Nessun episodio.</p>'
