@@ -1952,6 +1952,23 @@
             return n;
         }
 
+        // Serie più lunga di GP disputati senza muri tra due muri consecutivi (esclusi i due GP a muro).
+        // null se mancano i dati dell'archivio risultati
+        function getLongestCleanRun(logs, years, roundsOf) {
+            if (!years.every(y => gpStartsCache[y])) return null;
+            const played = years.flatMap(y => roundsOf(y).map(r => Number(y) * 100 + r));
+            const walls = {};
+            logs.forEach(lg => { walls[Number(lg.year) * 100 + archiveRound(lg.year, lg.round, lg.gp)] = lg; });
+            const keys = Object.keys(walls).map(Number).sort((a, b) => a - b);
+            const label = k => `${normalizeGpName(walls[k].gp)} ${walls[k].year}`;
+            let best = { count: 0, tag: '' };
+            for (let i = 1; i < keys.length; i++) {
+                const n = played.filter(k => k > keys[i - 1] && k < keys[i]).length;
+                if (n > best.count) best = { count: n, tag: `${label(keys[i - 1])} → ${label(keys[i])}` };
+            }
+            return best;
+        }
+
         // Scuderia presente in una stagione (elenco piloti o muri) e GP disputati quell'anno (tutti quelli corsi)
         const teamNameOf = x => x.teamName || TEAM_NAME_MAP[(x.teamCode || '').toUpperCase()] || (x.teamCode || 'UNK').toUpperCase();
         function teamInSeason(team, year) {
@@ -3496,6 +3513,23 @@
                 return { name: g, tag: best.n > 1 ? `${best.from}–${best.to}` : `${best.from}`, count: best.n };
             }));
 
+            // ----- Serie più lunga senza muri, tra due muri (piloti, scuderie, Gran Premi) -----
+            const archiveReady = periodYearsAsc.every(y => gpStartsCache[y]);
+            const cleanRuns = (names, logsOf, roundsOf, flag) => archiveReady
+                ? byCount(names.map(n => ({ name: n, ...getLongestCleanRun(logsOf(n), periodYearsAsc, y => roundsOf(n, y)), ...flag(n) })).filter(e => e.count > 0))
+                : null;
+            otherRecords.drivers.cleanRun = cleanRuns(Object.keys(drvLast), d => periodLogs.filter(l => l.driverName === d), getStartRounds, d => ({ active: isActiveDriver(d) }));
+            oc.cleanRun = cleanRuns(teams, t => periodLogs.filter(l => teamNameOf(l) === t), getTeamRounds, t => ({ active: teamInSeason(t, latestYear) }));
+            otherRecords.gps.cleanRun = archiveReady ? byCount(Object.keys(gpYears).map(g => {
+                const ys = [...gpYears[g]].map(Number).sort((a, b) => a - b);
+                let best = { count: 0, tag: '' };
+                for (let i = 1; i < ys.length; i++) {
+                    const n = periodYearsAsc.filter(y => Number(y) > ys[i - 1] && Number(y) < ys[i] && raced(g, y)).length;
+                    if (n > best.count) best = { count: n, tag: `${ys[i - 1]} → ${ys[i]}` };
+                }
+                return { name: g, ...best, ...gpFlag(g) };
+            }).filter(e => e.count > 0)) : null;
+
             // Piloti diversi a muro in una stagione
             otherRecords.gps.driversPerSeason = periodYearsAsc.map(yr => {
                 const set = new Set(periodLogs.filter(l => String(l.year) === String(yr)).map(l => l.driverName));
@@ -3885,6 +3919,7 @@
                         { id: 'm_rdur', label: 'GP da detentore del record', list: stats.recordChronos.durationDrivers },
                         { id: 'm_last', label: 'Ultimo muro', list: o.last, ordered: false },
                         { id: 'm_since', label: "GP disputati dall'ultimo muro", ...(o.since ? { list: o.since } : noArchive) },
+                        { id: 'm_clean', label: 'Serie più lunga di GP disputati tra due muri', ...(o.cleanRun ? { list: o.cleanRun } : noArchive) },
                         ...(allTime ? [{ id: 'm_season', label: 'In una stagione', list: sr.total }] : []),
                         ...(allTime ? [{ id: 'm_season_nt', label: 'In una stagione senza vincere il titolo', list: (sr.total || []).filter(e => !(stats.titleStats.drivers.chrono || []).some(c => c.name === e.name && String(c.display) === String(e.tag))) }] : []),
                         { id: 'm_pdiv', label: 'Piloti diversi in una stagione', list: stats.otherRecords.gps.driversPerSeason },
@@ -3923,6 +3958,7 @@
                         { id: 'm_rdur', label: 'GP da detentore del record', list: stats.recordChronos.durationConstructors },
                         { id: 'm_last', label: 'Ultimo muro', list: o.last, ordered: false },
                         { id: 'm_since', label: "GP disputati dall'ultimo muro", ...(o.since ? { list: o.since } : noArchive) },
+                        { id: 'm_clean', label: 'Serie più lunga di GP disputati tra due muri', ...(o.cleanRun ? { list: o.cleanRun } : noArchive) },
                         ...(allTime ? [{ id: 'm_season', label: 'In una stagione', list: sr.total }] : []),
                         ...(allTime ? [{ id: 'm_season_nt', label: 'In una stagione senza vincere il titolo', list: (sr.total || []).filter(e => !(stats.titleStats.constructors.chrono || []).some(c => c.name === e.name && String(c.display) === String(e.tag))) }] : []),
                         { id: 'm_pdiv', label: 'Piloti diversi in una stagione', list: o.driversPerSeason },
@@ -3948,6 +3984,7 @@
                         { id: 'm_last', label: 'Ultimo muro', list: o.last, ordered: false },
                         ...(allTime ? [
                             { id: 'm_since', label: "Edizioni disputate dall'ultimo muro", ...(o.since ? { list: o.since } : noArchive) },
+                            { id: 'm_clean', label: 'Serie più lunga di edizioni disputate tra due muri', ...(o.cleanRun ? { list: o.cleanRun } : noArchive) },
                             { id: 'm_edrow', label: 'Edizioni consecutive con almeno un muro', list: o.editionsRow }
                         ] : []),
                         ...(allTime ? [{ id: 'm_ed', label: 'In una singola edizione', list: stats.editionRankings.weekend.map(x => ({ name: x.gp, tag: x.year, count: x.count })) }] : []),
