@@ -3345,8 +3345,17 @@
                 .sort((a, b) => b.count - a.count);
             otherRecords.gps.seasonPct = yearRows.map(r => ({ name: `Stagione ${r.yr}`, tag: `${r.withMuro} GP su ${r.gpsDone}`, count: Math.round((r.withMuro / r.gpsDone) * 1000) / 10, display: `${Math.round((r.withMuro / r.gpsDone) * 100)}%` }))
                 .sort((a, b) => b.count - a.count);
-            const champRun = longestRun(champEvents);
-            otherRecords.gps.streak = champRun.len ? [{ name: runTag(champRun), tag: '', count: champRun.len }] : [];
+            // Tutte le serie di GP consecutivi con almeno un muro (da 2 GP in su), dalla più lunga
+            const allRuns = [];
+            let runStart = null, runLen = 0, prevK = null;
+            eventKeys.forEach(k => {
+                if (champEvents.has(k)) { if (!runLen) runStart = k; runLen += 1; prevK = k; }
+                else { if (runLen >= 2) allRuns.push({ from: runStart, to: prevK, len: runLen }); runLen = 0; }
+            });
+            if (runLen >= 2) allRuns.push({ from: runStart, to: prevK, len: runLen });
+            otherRecords.gps.streak = allRuns
+                .map(r => ({ name: runTag(r), tag: '', count: r.len, order: eventKeys.indexOf(r.from) }))
+                .sort((a, b) => (b.count - a.count) || (a.order - b.order));
 
             // ===== TITOLI (solo stagioni concluse) =====
             const titleStats = {};
