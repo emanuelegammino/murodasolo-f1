@@ -528,11 +528,34 @@
             return Array.from(set).sort();
         })();
 
+        // Nomi ufficiali dei circuiti: varianti dello stesso tracciato ("Autodromo Nazionale di Monza",
+        // "Albert Park Grand Prix Circuit", "Losail"...) vengono ricondotte a un nome unico
+        const CIRCUIT_ALIASES = { 'Suzuka International Racing Course': 'Suzuka Circuit', 'Interlagos': 'Autódromo José Carlos Pace', 'Sakhir': 'Bahrain International Circuit', 'Montreal': 'Circuit Gilles-Villeneuve', 'Imola': 'Autodromo Enzo e Dino Ferrari', 'Portimao': 'Autódromo Internacional do Algarve', 'Portimão': 'Autódromo Internacional do Algarve', 'Spa': 'Circuit de Spa-Francorchamps' };
+        const CIRCUIT_STOPWORDS = new Set(['grand', 'prix', 'circuit', 'circuito', 'autodromo', 'autodrome', 'autodrom', 'nazionale', 'internazionale',
+            'internacional', 'international', 'racing', 'course', 'street', 'de', 'di', 'del', 'do', 'of', 'the', 'e', 'and']);
+        function circuitCore(name) {
+            return String(name || '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+                .replace(/losail/g, 'lusail').replace(/[^a-z0-9 ]+/g, ' ')
+                .split(/\s+/).filter(w => w && !CIRCUIT_STOPWORDS.has(w)).join(' ');
+        }
         const ALL_KNOWN_CIRCUITS = (() => {
             const set = new Set();
-            Object.values(CALENDARS_BY_YEAR).forEach(cal => cal.forEach(c => set.add(c.circuit)));
+            Object.values(CALENDARS_BY_YEAR).forEach(cal => cal.forEach(c => set.add(CIRCUIT_ALIASES[c.circuit] || c.circuit)));
             return Array.from(set).sort();
         })();
+        const CIRCUIT_CORES = ALL_KNOWN_CIRCUITS.map(n => ({ name: n, core: circuitCore(n) }));
+        function normalizeCircuitName(name) {
+            const raw = String(name || '').trim();
+            if (!raw) return raw;
+            if (CIRCUIT_ALIASES[raw]) return CIRCUIT_ALIASES[raw];
+            const core = circuitCore(raw);
+            if (!core) return raw;
+            const exact = CIRCUIT_CORES.find(c => c.core === core);
+            if (exact) return exact.name;
+            const hit = CIRCUIT_CORES.filter(c => c.core.length >= 4 && core.length >= 4 && (c.core.includes(core) || core.includes(c.core)))
+                .sort((a, b) => b.core.length - a.core.length)[0];
+            return hit ? hit.name : raw;
+        }
 
         // Trova la gara del calendario la cui parola chiave è la più lunga contenuta nel testo
         // (evita che "spagna"/"spain" finiscano sul Belgio per via della chiave "spa").
@@ -1495,6 +1518,10 @@
             }
             const cloned = JSON.parse(JSON.stringify(raw));
             if (fixPresetRosters(cloned.seasons)) rosterFixedNow = true;
+            Object.values(cloned.seasons || {}).forEach(se => {
+                (se.calendar || []).forEach(c => { if (c.circuit) c.circuit = normalizeCircuitName(c.circuit); });
+                (se.logs || []).forEach(l => { if (l.circuit) l.circuit = normalizeCircuitName(l.circuit); });
+            });
             if (applyTeamChanges(cloned.seasons)) rosterFixedNow = true;
             Object.keys(cloned.seasons).forEach(yr => {
                 const s = cloned.seasons[yr];
@@ -3092,7 +3119,7 @@
             periodCalendar.forEach(c => {
                 const gName = normalizeGpName(c.gp);
                 if (c.gp && !gpTotalMap[gName]) gpTotalMap[gName] = { name: gName, crashes: 0, points: 0 };
-                const cName = (c.circuit || '').trim();
+                const cName = normalizeCircuitName(c.circuit);
                 if (cName && !circuitTotalMap[cName]) circuitTotalMap[cName] = { name: cName, crashes: 0, points: 0 };
             });
             periodLogs.forEach(lg => {
@@ -3110,7 +3137,7 @@
             });
 
             periodLogs.forEach(lg => {
-                const cName = (lg.circuit || '').trim() || 'Circuito non specificato';
+                const cName = normalizeCircuitName(lg.circuit) || 'Circuito non specificato';
                 if (!circuitTotalMap[cName]) circuitTotalMap[cName] = { name: cName, crashes: 0, points: 0 };
                 circuitTotalMap[cName].crashes += 1;
                 circuitTotalMap[cName].points += getSessionPoints(lg.session, state.scoringMode);
