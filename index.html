@@ -323,13 +323,14 @@
                 { round: 13, gp: 'Italian Grand Prix', circuit: 'Autodromo Nazionale Monza', keys: ['italian', 'monza', 'italia'] },
                 { round: 14, gp: 'Spanish Grand Prix', circuit: 'Madring', keys: ['spanish', 'spain', 'spagna', 'madrid', 'madring'] },
                 { round: 15, gp: 'Azerbaijan Grand Prix', circuit: 'Baku City Circuit', keys: ['azerbaijan', 'baku'] },
-                { round: 16, gp: 'Singapore Grand Prix', circuit: 'Marina Bay Street Circuit', keys: ['singapore', 'marina bay'] },
-                { round: 17, gp: 'United States Grand Prix', circuit: 'Circuit of the Americas', keys: ['united states', 'austin', 'americas'] },
-                { round: 18, gp: 'Mexico City Grand Prix', circuit: 'Autódromo Hermanos Rodríguez', keys: ['mexico', 'messico', 'hermanos'] },
-                { round: 19, gp: 'São Paulo Grand Prix', circuit: 'Autódromo José Carlos Pace', keys: ['são paulo', 'sao paulo', 'brasile', 'interlagos', 'carlos pace'] },
-                { round: 20, gp: 'Las Vegas Grand Prix', circuit: 'Las Vegas Strip Circuit', keys: ['las vegas', 'vegas'] },
-                { round: 21, gp: 'Qatar Grand Prix', circuit: 'Lusail International Circuit', keys: ['qatar', 'lusail'] },
-                { round: 22, gp: 'Abu Dhabi Grand Prix', circuit: 'Yas Marina Circuit', keys: ['abu dhabi', 'yas marina'] }
+                { round: 16, gp: 'Bahrain Grand Prix', circuit: 'Sepang International Circuit', keys: ['bahrain', 'malaysia', 'malesia', 'sepang', 'kuala lumpur'] }, // corso in Malesia
+                { round: 17, gp: 'Singapore Grand Prix', circuit: 'Marina Bay Street Circuit', keys: ['singapore', 'marina bay'] },
+                { round: 18, gp: 'United States Grand Prix', circuit: 'Circuit of the Americas', keys: ['united states', 'austin', 'americas'] },
+                { round: 19, gp: 'Mexico City Grand Prix', circuit: 'Autódromo Hermanos Rodríguez', keys: ['mexico', 'messico', 'hermanos'] },
+                { round: 20, gp: 'São Paulo Grand Prix', circuit: 'Autódromo José Carlos Pace', keys: ['são paulo', 'sao paulo', 'brasile', 'interlagos', 'carlos pace'] },
+                { round: 21, gp: 'Las Vegas Grand Prix', circuit: 'Las Vegas Strip Circuit', keys: ['las vegas', 'vegas'] },
+                { round: 22, gp: 'Qatar Grand Prix', circuit: 'Lusail International Circuit', keys: ['qatar', 'lusail'] },
+                { round: 23, gp: 'Abu Dhabi Grand Prix', circuit: 'Yas Marina Circuit', keys: ['abu dhabi', 'yas marina'] }
             ],
             '2025': [
                 { round: 1, gp: 'Australian Grand Prix', circuit: 'Albert Park Circuit', keys: ['australia', 'australian', 'melbourne', 'albert park'] },
@@ -720,6 +721,27 @@
         }
         let rosterFixedNow = false;
 
+        // 2026: il GP del Bahrain corso a Sepang (R16) mancava dal calendario. Lo si aggiunge se non c'è
+        // e si allinea il round di ogni episodio al suo GP, cercandolo per nome: si può ripetere senza effetti doppi
+        function addSepang2026(season) {
+            if (!season || !Array.isArray(season.calendar)) return;
+            const isBahrain = c => normalizeGpName(c.gp) === 'Bahrain';
+            if (!season.calendar.some(isBahrain)) {
+                const ref = CALENDARS_BY_YEAR['2026'].find(isBahrain);
+                season.calendar = [
+                    ...season.calendar.map(c => Number(c.round) >= ref.round ? { ...c, round: Number(c.round) + 1 } : c),
+                    { round: ref.round, gp: ref.gp, circuit: ref.circuit }
+                ].sort((a, b) => Number(a.round) - Number(b.round));
+            }
+            season.logs = alignRounds(season.calendar, season.logs);
+        }
+        function alignRounds(calendar, logs) {
+            return (logs || []).map(lg => {
+                const c = (calendar || []).find(x => normalizeGpName(x.gp) === normalizeGpName(lg.gp));
+                return c && Number(c.round) !== Number(lg.round) ? { ...lg, round: Number(c.round) } : lg;
+            });
+        }
+
         // Cambi di squadra a stagione in corso: i muri da quel GP in poi vanno alla nuova scuderia
         const TEAM_CHANGES = {
             '2019': [
@@ -884,11 +906,11 @@
                         { id: 'l26_24', round: 15, gp: 'Azerbaijan Grand Prix', circuit: 'Baku City Circuit', session: 'Q1', trackCondition: 'dry', driverName: 'Kimi Antonelli', teamCode: 'MER', teamName: 'Mercedes' },
                         { id: 'l26_25', round: 15, gp: 'Azerbaijan Grand Prix', circuit: 'Baku City Circuit', session: 'Race', trackCondition: 'dry', driverName: 'Alexander Albon', teamCode: 'WIL', teamName: 'Williams' },
                         { id: 'l26_26', round: 15, gp: 'Azerbaijan Grand Prix', circuit: 'Baku City Circuit', session: 'Race', trackCondition: 'dry', driverName: 'Valtteri Bottas', teamCode: 'CAD', teamName: 'Cadillac' },
-                        { id: 'log_1794787196152', round: 16, gp: 'Singapore Grand Prix', circuit: 'Marina Bay Street Circuit', session: 'SQ1', trackCondition: 'dry', driverName: 'Sergio Perez', teamCode: 'CAD', teamName: 'Cadillac' },
-                        { id: 'log_1794787184767', round: 16, gp: 'Singapore Grand Prix', circuit: 'Marina Bay Street Circuit', session: 'Sprint', trackCondition: 'wet', driverName: 'George Russell', teamCode: 'MER', teamName: 'Mercedes' },
-                        { id: 'log_1794787425464', round: 18, gp: 'Mexico City Grand Prix', circuit: 'Autódromo Hermanos Rodríguez', session: 'Race', trackCondition: 'dry', driverName: 'Valtteri Bottas', teamCode: 'CAD', teamName: 'Cadillac' },
-                        { id: 'log_1794787825574', round: 19, gp: 'São Paulo Grand Prix', circuit: 'Autódromo José Carlos Pace', session: 'Q2', trackCondition: 'wet', driverName: 'Rafael Camara', teamCode: 'HAS', teamName: 'Haas' },
-                        { id: 'l26_lvg_rus', round: 20, gp: 'Las Vegas Grand Prix', circuit: 'Las Vegas Strip Circuit', session: 'Race', trackCondition: 'dry', driverName: 'George Russell', teamCode: 'MER', teamName: 'Mercedes', note: 'Senza danni', noDamage: true }
+                        { id: 'log_1794787196152', round: 17, gp: 'Singapore Grand Prix', circuit: 'Marina Bay Street Circuit', session: 'SQ1', trackCondition: 'dry', driverName: 'Sergio Perez', teamCode: 'CAD', teamName: 'Cadillac' },
+                        { id: 'log_1794787184767', round: 17, gp: 'Singapore Grand Prix', circuit: 'Marina Bay Street Circuit', session: 'Sprint', trackCondition: 'wet', driverName: 'George Russell', teamCode: 'MER', teamName: 'Mercedes' },
+                        { id: 'log_1794787425464', round: 19, gp: 'Mexico City Grand Prix', circuit: 'Autódromo Hermanos Rodríguez', session: 'Race', trackCondition: 'dry', driverName: 'Valtteri Bottas', teamCode: 'CAD', teamName: 'Cadillac' },
+                        { id: 'log_1794787825574', round: 20, gp: 'São Paulo Grand Prix', circuit: 'Autódromo José Carlos Pace', session: 'Q2', trackCondition: 'wet', driverName: 'Rafael Camara', teamCode: 'HAS', teamName: 'Haas' },
+                        { id: 'l26_lvg_rus', round: 21, gp: 'Las Vegas Grand Prix', circuit: 'Las Vegas Strip Circuit', session: 'Race', trackCondition: 'dry', driverName: 'George Russell', teamCode: 'MER', teamName: 'Mercedes', note: 'Senza danni', noDamage: true }
                     ]
                 },
                 '2025': {
@@ -1368,8 +1390,9 @@
 
         function normalizeGpName(gp) {
             if (!gp) return 'GP Sconosciuto';
-            const clean = gp.replace(/\s*\([^)]*\)/g, '').replace(/Grand Prix/gi, '').trim();
+            const clean = gp.replace(/\s*\([^)]*\)/g, '').replace(/Grand Prix/gi, '').replace(/\s+/g, ' ').trim();
             const map = {
+                'bahrain in malaysia': 'Bahrain',
                 'australian': 'Australia',
                 'australia': 'Australia',
                 'chinese': 'Cina',
@@ -1542,6 +1565,7 @@
                 if (!Array.isArray(s.drivers)) s.drivers = [];
                 if (!Array.isArray(s.logs)) s.logs = [];
                 s.logs = s.logs.map(lg => alignEpisodeWithCalendar(yr, normalizeLogFields(lg)));
+                if (yr === '2026') addSepang2026(s);
                 cloned.seasons[yr] = syncDriversWithLogs(s);
             });
             return cloned;
@@ -1915,16 +1939,27 @@
             return Number(hit || round);
         }
 
-        // GP disputati dal pilota dopo il muro indicato, nelle stagioni indicate (null se mancano i dati).
+        // GP disputati da un pilota o una scuderia dopo il muro indicato, nelle stagioni indicate (null se mancano i dati).
+        // roundsOf(anno) = round disputati.
         // Contano solo i GP a cui ha preso parte: quando smette di correre il conteggio si ferma da solo
-        function getGpSince(name, lg, years) {
+        function getGpSince(lg, years, roundsOf) {
             let n = 0;
             for (const y of years.filter(y => Number(y) >= Number(lg.year))) {
                 if (!gpStartsCache[y]) return null;
                 const from = Number(y) === Number(lg.year) ? archiveRound(y, lg.round, lg.gp) : 0;
-                n += getStartRounds(name, y).filter(r => r > from).length;
+                n += roundsOf(y).filter(r => r > from).length;
             }
             return n;
+        }
+
+        // Scuderia presente in una stagione (elenco piloti o muri) e GP disputati quell'anno (tutti quelli corsi)
+        const teamNameOf = x => x.teamName || TEAM_NAME_MAP[(x.teamCode || '').toUpperCase()] || (x.teamCode || 'UNK').toUpperCase();
+        function teamInSeason(team, year) {
+            const s = state.seasons[year];
+            return [...(s?.drivers || []), ...(s?.logs || [])].some(x => teamNameOf(x) === team);
+        }
+        function getTeamRounds(team, year) {
+            return teamInSeason(team, year) ? Object.keys(gpStartsCache[year]?.raceNames || {}).map(Number) : [];
         }
 
         // In attività = nel roster della stagione più recente, oppure con almeno un GP disputato in quella stagione
@@ -2666,7 +2701,7 @@
         }
         function buildSpinView(real) {
             const out = {};
-            Object.keys(real || {}).forEach(yr => { out[yr] = { ...real[yr], logs: (spinState.byYear[yr] || []).slice() }; });
+            Object.keys(real || {}).forEach(yr => { out[yr] = { ...real[yr], logs: yr === '2026' ? alignRounds(real[yr].calendar, spinState.byYear[yr]) : (spinState.byYear[yr] || []).slice() }; });
             return out;
         }
         function applyRealSeasons(real) {
@@ -3369,7 +3404,7 @@
             otherRecords.drivers.last = Object.keys(drvLast).map(d => ({ name: d, tag: `${normalizeGpName(drvLast[d].gp)} · ${sessionLabel(drvLast[d].session)}`, display: String(drvLast[d].year), k: chrono(drvLast[d]), active: isActiveDriver(d) }))
                 .sort((x, y) => y.k - x.k);
             // GP disputati dall'ultimo muro (null finché l'archivio risultati non è caricato)
-            const since = Object.keys(drvLast).map(d => ({ name: d, tag: `Ultimo: ${normalizeGpName(drvLast[d].gp)} ${drvLast[d].year} · ${sessionLabel(drvLast[d].session)}`, count: getGpSince(d, drvLast[d], periodYearsAsc), active: isActiveDriver(d) }));
+            const since = Object.keys(drvLast).map(d => ({ name: d, tag: `Ultimo: ${normalizeGpName(drvLast[d].gp)} ${drvLast[d].year} · ${sessionLabel(drvLast[d].session)}`, count: getGpSince(drvLast[d], periodYearsAsc, y => getStartRounds(d, y)), active: isActiveDriver(d) }));
             otherRecords.drivers.since = since.some(e => e.count == null) ? null : byCount(since);
             // Intervallo più lungo (in GP) tra due muri consecutivi dello stesso pilota
             otherRecords.drivers.gap = byCount(Object.keys(drvEvSorted).filter(d => drvEvSorted[d].length > 1).map(d => {
@@ -3398,6 +3433,69 @@
             });
             otherRecords.drivers.sameCircuit = byCount(Object.values(drvCirc));
             otherRecords.drivers.circuits = byCount(Object.keys(drvCircSet).map(d => ({ name: d, tag: '', count: drvCircSet[d].size })));
+            // ----- Le stesse statistiche per le scuderie -----
+            const latestYear = sortedKeys.reduce((m, y) => Number(y) > Number(m) ? y : m, sortedKeys[0]);
+            const tm = {};
+            periodLogs.forEach(lg => {
+                const t = teamNameOf(lg), e = tm[t] = tm[t] || { ev: new Set(), years: new Set(), circ: {}, last: lg };
+                e.ev.add(evOf(lg)); e.years.add(Number(lg.year));
+                const c = normalizeCircuitName(lg.circuit) || normalizeGpName(lg.gp); e.circ[c] = (e.circ[c] || 0) + 1;
+                if (chrono(lg) > chrono(e.last)) e.last = lg;
+            });
+            const teams = Object.keys(tm);
+            const oc = otherRecords.constructors;
+            const lastTag = lg => `${normalizeGpName(lg.gp)} · ${sessionLabel(lg.session)}`;
+            oc.last = teams.map(t => ({ name: t, tag: `${lastTag(tm[t].last)} · ${tm[t].last.driverName}`, display: String(tm[t].last.year), k: chrono(tm[t].last), active: teamInSeason(t, latestYear) })).sort((a, b) => b.k - a.k);
+            const teamSince = teams.map(t => ({ name: t, tag: `Ultimo: ${normalizeGpName(tm[t].last.gp)} ${tm[t].last.year} · ${sessionLabel(tm[t].last.session)} · ${tm[t].last.driverName}`, count: getGpSince(tm[t].last, periodYearsAsc, y => getTeamRounds(t, y)), active: teamInSeason(t, latestYear) }));
+            oc.since = teamSince.some(e => e.count == null) ? null : byCount(teamSince);
+            oc.streak = byCount(teams.map(t => { const r = longestRun(tm[t].ev); return { name: t, tag: runTag(r), count: r.len }; }));
+            oc.streakStart = byCount(teams.map(t => {
+                let best = { len: 0, yr: '' };
+                periodYearsAsc.forEach(yr => {
+                    let n = 0; for (const k of eventKeys.filter(k => k.startsWith(`${yr}|`))) { if (tm[t].ev.has(k)) n += 1; else break; }
+                    if (n > best.len) best = { len: n, yr };
+                });
+                return { name: t, tag: String(best.yr), count: best.len };
+            }).filter(e => e.count > 0));
+            const teamEv = teams.map(t => ({ t, ev: [...tm[t].ev].filter(k => evIdx[k] != null).sort((x, y) => evIdx[x] - evIdx[y]) })).filter(x => x.ev.length > 1);
+            oc.gap = byCount(teamEv.map(({ t, ev }) => {
+                let best = { n: 0 };
+                for (let i = 1; i < ev.length; i++) { const n = evIdx[ev[i]] - evIdx[ev[i - 1]]; if (n > best.n) best = { n, from: ev[i - 1], to: ev[i] }; }
+                return { name: t, tag: `${eventName[best.from]} → ${eventName[best.to]}`, count: best.n };
+            }));
+            oc.span = byCount(teamEv.map(({ t, ev }) => ({ name: t, tag: `${eventName[ev[0]]} → ${eventName[ev[ev.length - 1]]}`, count: evIdx[ev[ev.length - 1]] - evIdx[ev[0]] })));
+            oc.yearsRow = byCount(teams.map(t => {
+                const ys = [...tm[t].years].sort((x, y) => x - y); let best = [ys[0], ys[0]], s0 = ys[0];
+                ys.forEach((y, i) => { if (i && y !== ys[i - 1] + 1) s0 = y; if (y - s0 > best[1] - best[0]) best = [s0, y]; });
+                return { name: t, tag: best[0] === best[1] ? `${best[0]}` : `${best[0]}–${best[1]}`, count: best[1] - best[0] + 1 };
+            }));
+            oc.sameCircuit = byCount(teams.flatMap(t => Object.keys(tm[t].circ).map(c => ({ name: t, tag: c, count: tm[t].circ[c] }))));
+            oc.circuits = byCount(teams.map(t => ({ name: t, tag: '', count: Object.keys(tm[t].circ).length })));
+            oc.driversPerSeason = byCount(Object.values(teamYearDrivers).map(x => ({ name: x.team, tag: `${x.yr} · ${Object.keys(x.drivers).join(', ')}`, count: Object.keys(x.drivers).length })));
+
+            // ----- E per i Gran Premi (in edizioni, non in GP) -----
+            const gpLast = {}, gpYears = {};
+            periodLogs.forEach(lg => {
+                const g = gpShort(lg);
+                if (!gpLast[g] || chrono(lg) > chrono(gpLast[g])) gpLast[g] = lg;
+                (gpYears[g] = gpYears[g] || new Set()).add(String(lg.year));
+            });
+            const inCalendar = g => (state.seasons[latestYear]?.calendar || CALENDARS_BY_YEAR[latestYear] || []).some(c => normalizeGpName(c.gp) === g);
+            const gpFlag = g => ({ active: inCalendar(g), activeLabel: `In calendario ${latestYear}` });
+            otherRecords.gps.last = Object.keys(gpLast).map(g => ({ name: g, tag: `${gpLast[g].driverName} · ${sessionLabel(gpLast[g].session)}`, display: String(gpLast[g].year), k: chrono(gpLast[g]), ...gpFlag(g) })).sort((a, b) => b.k - a.k);
+            const raced = (g, y) => Object.values(gpStartsCache[y]?.raceNames || {}).some(n => normalizeGpName(n) === g);
+            otherRecords.gps.since = periodYearsAsc.every(y => gpStartsCache[y])
+                ? byCount(Object.keys(gpLast).map(g => ({ name: g, tag: `Ultimo: ${gpLast[g].year} · ${sessionLabel(gpLast[g].session)} · ${gpLast[g].driverName}`, count: periodYearsAsc.filter(y => Number(y) > Number(gpLast[g].year) && raced(g, y)).length, ...gpFlag(g) })))
+                : null;
+            otherRecords.gps.editionsRow = byCount(Object.keys(gpYears).map(g => {
+                let best = { n: 0 }, n = 0, from = null;
+                periodYearsAsc.filter(y => gpYears[g].has(String(y)) || (state.seasons[y]?.calendar || CALENDARS_BY_YEAR[y] || []).some(c => normalizeGpName(c.gp) === g)).forEach(y => {
+                    if (!gpYears[g].has(String(y))) { n = 0; return; }
+                    if (!n) from = y; n += 1; if (n > best.n) best = { n, from, to: y };
+                });
+                return { name: g, tag: best.n > 1 ? `${best.from}–${best.to}` : `${best.from}`, count: best.n };
+            }));
+
             // Piloti diversi a muro in una stagione
             otherRecords.gps.driversPerSeason = periodYearsAsc.map(yr => {
                 const set = new Set(periodLogs.filter(l => String(l.year) === String(yr)).map(l => l.driverName));
@@ -3775,6 +3873,7 @@
                 ]
             };
 
+            const noArchive = { message: gpStartsError ? 'Archivio dei risultati non raggiungibile in questo momento: riprova più tardi.' : 'Caricamento dei GP disputati dall\'archivio risultati…' };
             let sections;
             if (tab === 'drivers') {
                 const o = stats.otherRecords.drivers;
@@ -3785,7 +3884,7 @@
                         { id: 'm_rchr', label: 'Cronologia del record', list: stats.recordChronos.drivers, ordered: false },
                         { id: 'm_rdur', label: 'GP da detentore del record', list: stats.recordChronos.durationDrivers },
                         { id: 'm_last', label: 'Ultimo muro', list: o.last, ordered: false },
-                        { id: 'm_since', label: "GP disputati dall'ultimo muro", ...(o.since ? { list: o.since } : { message: gpStartsError ? 'Archivio dei risultati non raggiungibile in questo momento: riprova più tardi.' : 'Caricamento dei GP disputati dall\'archivio risultati…' }) },
+                        { id: 'm_since', label: "GP disputati dall'ultimo muro", ...(o.since ? { list: o.since } : noArchive) },
                         ...(allTime ? [{ id: 'm_season', label: 'In una stagione', list: sr.total }] : []),
                         ...(allTime ? [{ id: 'm_season_nt', label: 'In una stagione senza vincere il titolo', list: (sr.total || []).filter(e => !(stats.titleStats.drivers.chrono || []).some(c => c.name === e.name && String(c.display) === String(e.tag))) }] : []),
                         { id: 'm_pdiv', label: 'Piloti diversi in una stagione', list: stats.otherRecords.gps.driversPerSeason },
@@ -3822,7 +3921,18 @@
                         { id: 'm_chr', label: 'Cronologia', list: stats.allMuriChrono.constructors, ordered: false },
                         { id: 'm_rchr', label: 'Cronologia del record', list: stats.recordChronos.constructors, ordered: false },
                         { id: 'm_rdur', label: 'GP da detentore del record', list: stats.recordChronos.durationConstructors },
+                        { id: 'm_last', label: 'Ultimo muro', list: o.last, ordered: false },
+                        { id: 'm_since', label: "GP disputati dall'ultimo muro", ...(o.since ? { list: o.since } : noArchive) },
                         ...(allTime ? [{ id: 'm_season', label: 'In una stagione', list: sr.total }] : []),
+                        ...(allTime ? [{ id: 'm_season_nt', label: 'In una stagione senza vincere il titolo', list: (sr.total || []).filter(e => !(stats.titleStats.constructors.chrono || []).some(c => c.name === e.name && String(c.display) === String(e.tag))) }] : []),
+                        { id: 'm_pdiv', label: 'Piloti diversi in una stagione', list: o.driversPerSeason },
+                        { id: 'm_consec', label: 'Consecutivamente', list: o.streak },
+                        { id: 'm_consec_start', label: 'Consecutivamente a inizio stagione', list: o.streakStart },
+                        { id: 'm_gap', label: 'Intervallo tra due muri', list: o.gap },
+                        { id: 'm_span', label: "Intervallo tra il primo e l'ultimo", list: o.span },
+                        { id: 'm_yrow', label: 'Stagioni consecutive', list: o.yearsRow },
+                        { id: 'm_circ', label: 'Nello stesso circuito', list: o.sameCircuit },
+                        { id: 'm_circs', label: 'In più circuiti diversi', list: o.circuits },
                         { id: 'm_pair', label: 'Coppia di compagni di squadra in una stagione', list: o.pair },
                         { id: 'm_dblw', label: 'Doppietta nello stesso weekend', list: o.doubleWeekend, unit: ['volta', 'volte'] },
                         { id: 'm_dbls', label: 'Doppietta nella stessa sessione', list: o.doubleSession, unit: ['volta', 'volte'] },
@@ -3835,6 +3945,11 @@
                     title: 'Muri', icon: 'fa-burst text-[#EF4444]', items: [
                         { id: 'm_gp', label: 'Per Gran Premio', list: mapTotals(stats.gpOverall) },
                         { id: 'm_circ', label: 'Per circuito', list: mapTotals(stats.circuitOverall) },
+                        { id: 'm_last', label: 'Ultimo muro', list: o.last, ordered: false },
+                        ...(allTime ? [
+                            { id: 'm_since', label: "Edizioni disputate dall'ultimo muro", ...(o.since ? { list: o.since } : noArchive) },
+                            { id: 'm_edrow', label: 'Edizioni consecutive con almeno un muro', list: o.editionsRow }
+                        ] : []),
                         ...(allTime ? [{ id: 'm_ed', label: 'In una singola edizione', list: stats.editionRankings.weekend.map(x => ({ name: x.gp, tag: x.year, count: x.count })) }] : []),
                         { id: 'm_ses', label: 'In una singola sessione', list: o.session }
                     ]
@@ -3895,7 +4010,7 @@
                                                     <div class="flex items-start gap-2.5 min-w-0">
                                                         ${e.num != null ? `<span class="font-mono text-[11px] font-bold text-gray-400 shrink-0" style="min-width:1.5rem">${e.num}</span>` : it.ordered === false ? '' : `<span class="font-mono text-[11px] font-bold text-gray-400 w-6 shrink-0">${idx + 1}</span>`}
                                                         <div class="min-w-0">
-                                                            <div class="font-bold text-white break-words">${escapeHtml(e.name)}${e.active ? ' <span class="inline-block align-middle ml-1 px-1.5 py-0.5 rounded-md font-mono font-bold uppercase tracking-wider whitespace-nowrap" style="font-size:9px;color:#6EE7B7;background:rgba(16,185,129,.15);border:1px solid rgba(16,185,129,.4)">In attività</span>' : ''}</div>
+                                                            <div class="font-bold text-white break-words">${escapeHtml(e.name)}${e.active ? ` <span class="inline-block align-middle ml-1 px-1.5 py-0.5 rounded-md font-mono font-bold uppercase tracking-wider whitespace-nowrap" style="font-size:9px;color:#6EE7B7;background:rgba(16,185,129,.15);border:1px solid rgba(16,185,129,.4)">${escapeHtml(e.activeLabel || 'In attività')}</span>` : ''}</div>
                                                             ${e.tag ? `<div class="font-mono text-[10px] text-gray-400 mt-0.5 break-words">${escapeHtml(e.tag)}</div>` : ''}
                                                         </div>
                                                     </div>
