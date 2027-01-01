@@ -3332,7 +3332,7 @@
                 const maxGap = (ys) => { let best = { gap: 0, from: null, to: null }; const n = ys.map(Number).sort((a, b) => a - b); n.forEach((y, i) => { if (i && y - n[i - 1] > best.gap) best = { gap: y - n[i - 1], from: n[i - 1], to: y }; }); return best; };
                 titleStats[type] = {
                     number: byCount(champs.map(e => ({ name: e.name, tag: e.titles.join(', '), count: e.titles.length }))),
-                    chrono: yrs.map(yr => ({ name: seasonStandings[type][yr][0]?.name || '—', tag: yr, display: seasonStandings[type][yr][0]?.value || '' })).reverse(),
+                    chrono: yrs.map(yr => ({ name: seasonStandings[type][yr][0]?.name || '—', tag: '', display: yr })).reverse(),
                     consecutive: byCount(champs.map(e => ({ name: e.name, tag: e.titles.join(', '), count: consec(e.titles) }))),
                     before: byCount(champs.map(e => ({ name: e.name, tag: `1° titolo ${e.titles[0]}`, count: yearsPresent(e.name).filter(y => Number(y) < Number(e.titles[0])).length }))),
                     gap: byCount(champs.filter(e => e.titles.length > 1).map(e => { const g = maxGap(e.titles); return { name: e.name, tag: `${g.from} → ${g.to}`, count: g.gap }; })),
