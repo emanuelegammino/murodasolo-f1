@@ -707,6 +707,19 @@
                 { driver: 'George Russell', from: 16, to: 16, teamCode: 'MER' } // Sakhir
             ]
         };
+        // Tutte le scuderie di un pilota in una stagione (es. Albon 2019: TR e RBR)
+        function seasonTeamCodes(yr, name, fallback) {
+            const s = state.seasons[yr];
+            const codes = [];
+            const add = c => { if (c && c !== 'UNK' && !codes.includes(c)) codes.push(c); };
+            const rosterEntry = (s?.drivers || []).find(d => d.name === name);
+            add(rosterEntry?.teamCode);
+            (TEAM_CHANGES[yr] || []).filter(r => r.driver === name).forEach(r => add(r.teamCode));
+            (s?.logs || []).filter(l => l.driverName === name).forEach(l => add(l.teamCode));
+            if (!codes.length) add(fallback);
+            return codes.length ? codes : [fallback || 'UNK'];
+        }
+
         function applyTeamChanges(seasons) {
             let changed = false;
             Object.keys(TEAM_CHANGES).forEach(yr => {
@@ -4304,7 +4317,7 @@
                                 <div class="text-xl font-black text-amber-400 mt-1 truncate">${topDriver ? escapeHtml(topDriver.name) : '—'}</div>
                                 ${topDriver ? `
                                     <div class="text-xs font-mono text-gray-400 mt-0.5">
-                                        ${state.scoringMode === 'sixToOne' ? `${topDriver.totalPoints} punti` : `${topDriver.totalCrashes} muridasolo`} (${escapeHtml(topDriver.latestTeamCode)})
+                                        ${state.scoringMode === 'sixToOne' ? `${topDriver.totalPoints} punti` : `${topDriver.totalCrashes} muridasolo`} (${escapeHtml(state.activeView !== 'ALL_TIME' && state.activeView !== 'STATS' ? seasonTeamCodes(state.activeView, topDriver.name, topDriver.latestTeamCode).join(' / ') : topDriver.latestTeamCode)})
                                     </div>
                                 ` : ''}
                             </div>
@@ -4380,7 +4393,7 @@
                                                     <span class="w-1.5 h-6 rounded-full shrink-0" style="background-color: ${teamColor}"></span>
                                                     <span class="text-sm font-extrabold text-white truncate">${escapeHtml(d.name)}</span>
                                                     ${state.activeView !== 'ALL_TIME' ? `
-                                                        <span class="px-1.5 py-0.5 rounded bg-[#0B0E14] border border-[#232B42] font-mono text-[10px] text-gray-400 shrink-0">${escapeHtml(d.latestTeamCode)}</span>
+                                                        ${seasonTeamCodes(state.activeView, d.name, d.latestTeamCode).map(code => `<span class="px-1.5 py-0.5 rounded bg-[#0B0E14] border border-[#232B42] font-mono text-[10px] text-gray-400 shrink-0">${escapeHtml(code)}</span>`).join('')}
                                                     ` : ''}
                                                     <i class="fa-solid fa-chevron-right text-[10px] text-gray-500 shrink-0"></i>
                                                 </div>
