@@ -3404,7 +3404,7 @@
                     }
                 });
                 // Periodo di detenzione: dal GP del sorpasso al GP in cui viene superato (o ancora in corso)
-                out.forEach((r, i) => { r.tag = out[i + 1] ? `da ${r.since} · superato a ${out[i + 1].since}` : `da ${r.since} · record attuale`; });
+                out.forEach((r, i) => { r.tag = out[i + 1] ? `da ${r.since} a ${out[i + 1].since}` : `da ${r.since} · record attuale`; });
                 return out;
             };
 
