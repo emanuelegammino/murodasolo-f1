@@ -1979,12 +1979,6 @@
             return teamInSeason(team, year) ? Object.keys(gpStartsCache[year]?.raceNames || {}).map(Number) : [];
         }
 
-        // In attività = nel roster della stagione più recente, oppure con almeno un GP disputato in quella stagione
-        function isActiveDriver(name) {
-            const y = getSortedSeasonKeys()[0];
-            return (state.seasons[y]?.drivers || []).some(d => normName(d.name) === normName(name)) || getStartRounds(name, y).length > 0;
-        }
-
         // Incidenza = muri ogni 100 GP disputati, in percentuale (es. 27,8%)
         function formatIncidence(muri, gp) {
             if (!gp) return '—';
@@ -3418,10 +3412,10 @@
                 return { name: d, tag: best.yr ? `${best.yr}` : '', count: best.len };
             }).filter(e => e.count > 0));
             // Ultimo muro di ogni pilota (dal più recente)
-            otherRecords.drivers.last = Object.keys(drvLast).map(d => ({ name: d, tag: `${normalizeGpName(drvLast[d].gp)} · ${sessionLabel(drvLast[d].session)}`, display: String(drvLast[d].year), k: chrono(drvLast[d]), active: isActiveDriver(d) }))
+            otherRecords.drivers.last = Object.keys(drvLast).map(d => ({ name: d, tag: `${normalizeGpName(drvLast[d].gp)} · ${sessionLabel(drvLast[d].session)}`, display: String(drvLast[d].year), k: chrono(drvLast[d]) }))
                 .sort((x, y) => y.k - x.k);
             // GP disputati dall'ultimo muro (null finché l'archivio risultati non è caricato)
-            const since = Object.keys(drvLast).map(d => ({ name: d, tag: `Ultimo: ${normalizeGpName(drvLast[d].gp)} ${drvLast[d].year} · ${sessionLabel(drvLast[d].session)}`, count: getGpSince(drvLast[d], periodYearsAsc, y => getStartRounds(d, y)), active: isActiveDriver(d) }));
+            const since = Object.keys(drvLast).map(d => ({ name: d, tag: `Ultimo: ${normalizeGpName(drvLast[d].gp)} ${drvLast[d].year} · ${sessionLabel(drvLast[d].session)}`, count: getGpSince(drvLast[d], periodYearsAsc, y => getStartRounds(d, y)) }));
             otherRecords.drivers.since = since.some(e => e.count == null) ? null : byCount(since);
             // Intervallo più lungo (in GP) tra due muri consecutivi dello stesso pilota
             otherRecords.drivers.gap = byCount(Object.keys(drvEvSorted).filter(d => drvEvSorted[d].length > 1).map(d => {
@@ -3451,7 +3445,6 @@
             otherRecords.drivers.sameCircuit = byCount(Object.values(drvCirc));
             otherRecords.drivers.circuits = byCount(Object.keys(drvCircSet).map(d => ({ name: d, tag: '', count: drvCircSet[d].size })));
             // ----- Le stesse statistiche per le scuderie -----
-            const latestYear = sortedKeys.reduce((m, y) => Number(y) > Number(m) ? y : m, sortedKeys[0]);
             const tm = {};
             periodLogs.forEach(lg => {
                 const t = teamNameOf(lg), e = tm[t] = tm[t] || { ev: new Set(), years: new Set(), circ: {}, last: lg };
@@ -3462,8 +3455,8 @@
             const teams = Object.keys(tm);
             const oc = otherRecords.constructors;
             const lastTag = lg => `${normalizeGpName(lg.gp)} · ${sessionLabel(lg.session)}`;
-            oc.last = teams.map(t => ({ name: t, tag: `${lastTag(tm[t].last)} · ${tm[t].last.driverName}`, display: String(tm[t].last.year), k: chrono(tm[t].last), active: teamInSeason(t, latestYear) })).sort((a, b) => b.k - a.k);
-            const teamSince = teams.map(t => ({ name: t, tag: `Ultimo: ${normalizeGpName(tm[t].last.gp)} ${tm[t].last.year} · ${sessionLabel(tm[t].last.session)} · ${tm[t].last.driverName}`, count: getGpSince(tm[t].last, periodYearsAsc, y => getTeamRounds(t, y)), active: teamInSeason(t, latestYear) }));
+            oc.last = teams.map(t => ({ name: t, tag: `${lastTag(tm[t].last)} · ${tm[t].last.driverName}`, display: String(tm[t].last.year), k: chrono(tm[t].last) })).sort((a, b) => b.k - a.k);
+            const teamSince = teams.map(t => ({ name: t, tag: `Ultimo: ${normalizeGpName(tm[t].last.gp)} ${tm[t].last.year} · ${sessionLabel(tm[t].last.session)} · ${tm[t].last.driverName}`, count: getGpSince(tm[t].last, periodYearsAsc, y => getTeamRounds(t, y)) }));
             oc.since = teamSince.some(e => e.count == null) ? null : byCount(teamSince);
             oc.streak = byCount(teams.map(t => { const r = longestRun(tm[t].ev); return { name: t, tag: runTag(r), count: r.len }; }));
             oc.streakStart = byCount(teams.map(t => {
@@ -3497,12 +3490,10 @@
                 if (!gpLast[g] || chrono(lg) > chrono(gpLast[g])) gpLast[g] = lg;
                 (gpYears[g] = gpYears[g] || new Set()).add(String(lg.year));
             });
-            const inCalendar = g => (state.seasons[latestYear]?.calendar || CALENDARS_BY_YEAR[latestYear] || []).some(c => normalizeGpName(c.gp) === g);
-            const gpFlag = g => ({ active: inCalendar(g), activeLabel: `In calendario ${latestYear}` });
-            otherRecords.gps.last = Object.keys(gpLast).map(g => ({ name: g, tag: `${gpLast[g].driverName} · ${sessionLabel(gpLast[g].session)}`, display: String(gpLast[g].year), k: chrono(gpLast[g]), ...gpFlag(g) })).sort((a, b) => b.k - a.k);
+            otherRecords.gps.last = Object.keys(gpLast).map(g => ({ name: g, tag: `${gpLast[g].driverName} · ${sessionLabel(gpLast[g].session)}`, display: String(gpLast[g].year), k: chrono(gpLast[g]) })).sort((a, b) => b.k - a.k);
             const raced = (g, y) => Object.values(gpStartsCache[y]?.raceNames || {}).some(n => normalizeGpName(n) === g);
             otherRecords.gps.since = periodYearsAsc.every(y => gpStartsCache[y])
-                ? byCount(Object.keys(gpLast).map(g => ({ name: g, tag: `Ultimo: ${gpLast[g].year} · ${sessionLabel(gpLast[g].session)} · ${gpLast[g].driverName}`, count: periodYearsAsc.filter(y => Number(y) > Number(gpLast[g].year) && raced(g, y)).length, ...gpFlag(g) })))
+                ? byCount(Object.keys(gpLast).map(g => ({ name: g, tag: `Ultimo: ${gpLast[g].year} · ${sessionLabel(gpLast[g].session)} · ${gpLast[g].driverName}`, count: periodYearsAsc.filter(y => Number(y) > Number(gpLast[g].year) && raced(g, y)).length })))
                 : null;
             otherRecords.gps.editionsRow = byCount(Object.keys(gpYears).map(g => {
                 let best = { n: 0 }, n = 0, from = null;
@@ -3515,11 +3506,11 @@
 
             // ----- Serie più lunga senza muri, tra due muri (piloti, scuderie, Gran Premi) -----
             const archiveReady = periodYearsAsc.every(y => gpStartsCache[y]);
-            const cleanRuns = (names, logsOf, roundsOf, flag) => archiveReady
-                ? byCount(names.map(n => ({ name: n, ...getLongestCleanRun(logsOf(n), periodYearsAsc, y => roundsOf(n, y)), ...flag(n) })).filter(e => e.count > 0))
+            const cleanRuns = (names, logsOf, roundsOf) => archiveReady
+                ? byCount(names.map(n => ({ name: n, ...getLongestCleanRun(logsOf(n), periodYearsAsc, y => roundsOf(n, y)) })).filter(e => e.count > 0))
                 : null;
-            otherRecords.drivers.cleanRun = cleanRuns(Object.keys(drvLast), d => periodLogs.filter(l => l.driverName === d), getStartRounds, d => ({ active: isActiveDriver(d) }));
-            oc.cleanRun = cleanRuns(teams, t => periodLogs.filter(l => teamNameOf(l) === t), getTeamRounds, t => ({ active: teamInSeason(t, latestYear) }));
+            otherRecords.drivers.cleanRun = cleanRuns(Object.keys(drvLast), d => periodLogs.filter(l => l.driverName === d), getStartRounds);
+            oc.cleanRun = cleanRuns(teams, t => periodLogs.filter(l => teamNameOf(l) === t), getTeamRounds);
             otherRecords.gps.cleanRun = archiveReady ? byCount(Object.keys(gpYears).map(g => {
                 const ys = [...gpYears[g]].map(Number).sort((a, b) => a - b);
                 let best = { count: 0, tag: '' };
@@ -3527,7 +3518,7 @@
                     const n = periodYearsAsc.filter(y => Number(y) > ys[i - 1] && Number(y) < ys[i] && raced(g, y)).length;
                     if (n > best.count) best = { count: n, tag: `${ys[i - 1]} → ${ys[i]}` };
                 }
-                return { name: g, ...best, ...gpFlag(g) };
+                return { name: g, ...best };
             }).filter(e => e.count > 0)) : null;
 
             // Piloti diversi a muro in una stagione
@@ -4047,7 +4038,7 @@
                                                     <div class="flex items-start gap-2.5 min-w-0">
                                                         ${e.num != null ? `<span class="font-mono text-[11px] font-bold text-gray-400 shrink-0" style="min-width:1.5rem">${e.num}</span>` : it.ordered === false ? '' : `<span class="font-mono text-[11px] font-bold text-gray-400 w-6 shrink-0">${idx + 1}</span>`}
                                                         <div class="min-w-0">
-                                                            <div class="font-bold text-white break-words">${escapeHtml(e.name)}${e.active ? ` <span class="inline-block align-middle ml-1 px-1.5 py-0.5 rounded-md font-mono font-bold uppercase tracking-wider whitespace-nowrap" style="font-size:9px;color:#6EE7B7;background:rgba(16,185,129,.15);border:1px solid rgba(16,185,129,.4)">${escapeHtml(e.activeLabel || 'In attività')}</span>` : ''}</div>
+                                                            <div class="font-bold text-white break-words">${escapeHtml(e.name)}</div>
                                                             ${e.tag ? `<div class="font-mono text-[10px] text-gray-400 mt-0.5 break-words">${escapeHtml(e.tag)}</div>` : ''}
                                                         </div>
                                                     </div>
