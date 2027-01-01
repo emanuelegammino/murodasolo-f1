@@ -1828,7 +1828,7 @@
         // ==========================================
         // GP DISPUTATI (archivio pubblico Jolpica/Ergast) PER L'INCIDENZA MURI
         // ==========================================
-        const GP_STARTS_KEY = 'murodasolo_gp_starts_v2';
+        const GP_STARTS_KEY = 'murodasolo_gp_starts_v3'; // v3: anche i round disputati da ogni pilota
         const JOLPICA_API = 'https://api.jolpi.ca/ergast/f1';
         let gpStartsCache = (() => { try { return JSON.parse(localStorage.getItem(GP_STARTS_KEY) || '{}') || {}; } catch (_) { return {}; } })();
         let gpStartsLoading = false;
@@ -1837,11 +1837,11 @@
 
         async function fetchSeasonGpStarts(year) {
             // Funzione Netlify che legge l'archivio Jolpica lato server
-            const res = await fetch(`/api/gp-starts?year=${encodeURIComponent(year)}`);
+            const res = await fetch(`/api/gp-starts?year=${encodeURIComponent(year)}&v=3`);
             if (!res.ok) throw new Error('HTTP ' + res.status);
             const data = await res.json();
-            if (!data || !data.full) throw new Error('dati non validi');
-            return { full: data.full, family: data.family || {}, dnsFull: data.dnsFull || {}, dnsFamily: data.dnsFamily || {}, races: data.races || 0, fetchedAt: Date.now() };
+            if (!data || !data.full || !data.roundsFull) throw new Error('dati non validi');
+            return { full: data.full, family: data.family || {}, dnsFull: data.dnsFull || {}, dnsFamily: data.dnsFamily || {}, roundsFull: data.roundsFull, roundsFamily: data.roundsFamily || {}, raceNames: data.raceNames || {}, races: data.races || 0, fetchedAt: Date.now() };
         }
 
         async function ensureGpStarts() {
@@ -1897,6 +1897,40 @@
                 }
             }
             return any ? tot : null;
+        }
+
+        // Round (numerazione dell'archivio risultati) in cui il pilota è partito in una stagione
+        function getStartRounds(name, year) {
+            const c = gpStartsCache[year];
+            if (!c) return [];
+            const fn = normName(name);
+            return c.roundsFull[fn] || c.roundsFamily[fn.split(' ').pop()] || [];
+        }
+
+        // Round dell'archivio risultati per un GP del registro: si cerca per nome,
+        // perché la numerazione può differire (GP aggiunti o cancellati); altrimenti stesso numero
+        function archiveRound(year, round, gp) {
+            const names = gpStartsCache[year]?.raceNames || {};
+            const hit = Object.keys(names).find(r => normalizeGpName(names[r]) === normalizeGpName(gp));
+            return Number(hit || round);
+        }
+
+        // GP disputati dal pilota dopo il muro indicato, nelle stagioni indicate (null se mancano i dati).
+        // Contano solo i GP a cui ha preso parte: quando smette di correre il conteggio si ferma da solo
+        function getGpSince(name, lg, years) {
+            let n = 0;
+            for (const y of years.filter(y => Number(y) >= Number(lg.year))) {
+                if (!gpStartsCache[y]) return null;
+                const from = Number(y) === Number(lg.year) ? archiveRound(y, lg.round, lg.gp) : 0;
+                n += getStartRounds(name, y).filter(r => r > from).length;
+            }
+            return n;
+        }
+
+        // In attività = nel roster della stagione più recente, oppure con almeno un GP disputato in quella stagione
+        function isActiveDriver(name) {
+            const y = getSortedSeasonKeys()[0];
+            return (state.seasons[y]?.drivers || []).some(d => normName(d.name) === normName(name)) || getStartRounds(name, y).length > 0;
         }
 
         // Incidenza = muri ogni 100 GP disputati, in percentuale (es. 27,8%)
@@ -3332,8 +3366,11 @@
                 return { name: d, tag: best.yr ? `${best.yr}` : '', count: best.len };
             }).filter(e => e.count > 0));
             // Ultimo muro di ogni pilota (dal più recente)
-            otherRecords.drivers.last = Object.keys(drvLast).map(d => ({ name: d, tag: `${normalizeGpName(drvLast[d].gp)} · ${sessionLabel(drvLast[d].session)}`, display: String(drvLast[d].year), k: chrono(drvLast[d]) }))
+            otherRecords.drivers.last = Object.keys(drvLast).map(d => ({ name: d, tag: `${normalizeGpName(drvLast[d].gp)} · ${sessionLabel(drvLast[d].session)}`, display: String(drvLast[d].year), k: chrono(drvLast[d]), active: isActiveDriver(d) }))
                 .sort((x, y) => y.k - x.k);
+            // GP disputati dall'ultimo muro (null finché l'archivio risultati non è caricato)
+            const since = Object.keys(drvLast).map(d => ({ name: d, tag: `Ultimo: ${normalizeGpName(drvLast[d].gp)} ${drvLast[d].year} · ${sessionLabel(drvLast[d].session)}`, count: getGpSince(d, drvLast[d], periodYearsAsc), active: isActiveDriver(d) }));
+            otherRecords.drivers.since = since.some(e => e.count == null) ? null : byCount(since);
             // Intervallo più lungo (in GP) tra due muri consecutivi dello stesso pilota
             otherRecords.drivers.gap = byCount(Object.keys(drvEvSorted).filter(d => drvEvSorted[d].length > 1).map(d => {
                 const ev = drvEvSorted[d]; let best = { n: 0, from: null, to: null };
@@ -3748,6 +3785,7 @@
                         { id: 'm_rchr', label: 'Cronologia del record', list: stats.recordChronos.drivers, ordered: false },
                         { id: 'm_rdur', label: 'GP da detentore del record', list: stats.recordChronos.durationDrivers },
                         { id: 'm_last', label: 'Ultimo muro', list: o.last, ordered: false },
+                        { id: 'm_since', label: "GP disputati dall'ultimo muro", ...(o.since ? { list: o.since } : { message: gpStartsError ? 'Archivio dei risultati non raggiungibile in questo momento: riprova più tardi.' : 'Caricamento dei GP disputati dall\'archivio risultati…' }) },
                         ...(allTime ? [{ id: 'm_season', label: 'In una stagione', list: sr.total }] : []),
                         ...(allTime ? [{ id: 'm_season_nt', label: 'In una stagione senza vincere il titolo', list: (sr.total || []).filter(e => !(stats.titleStats.drivers.chrono || []).some(c => c.name === e.name && String(c.display) === String(e.tag))) }] : []),
                         { id: 'm_pdiv', label: 'Piloti diversi in una stagione', list: stats.otherRecords.gps.driversPerSeason },
@@ -3857,7 +3895,7 @@
                                                     <div class="flex items-start gap-2.5 min-w-0">
                                                         ${e.num != null ? `<span class="font-mono text-[11px] font-bold text-gray-400 shrink-0" style="min-width:1.5rem">${e.num}</span>` : it.ordered === false ? '' : `<span class="font-mono text-[11px] font-bold text-gray-400 w-6 shrink-0">${idx + 1}</span>`}
                                                         <div class="min-w-0">
-                                                            <div class="font-bold text-white break-words">${escapeHtml(e.name)}</div>
+                                                            <div class="font-bold text-white break-words">${escapeHtml(e.name)}${e.active ? ' <span class="inline-block align-middle ml-1 px-1.5 py-0.5 rounded-md font-mono font-bold uppercase tracking-wider whitespace-nowrap" style="font-size:9px;color:#6EE7B7;background:rgba(16,185,129,.15);border:1px solid rgba(16,185,129,.4)">In attività</span>' : ''}</div>
                                                             ${e.tag ? `<div class="font-mono text-[10px] text-gray-400 mt-0.5 break-words">${escapeHtml(e.tag)}</div>` : ''}
                                                         </div>
                                                     </div>

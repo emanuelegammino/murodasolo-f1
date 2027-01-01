@@ -13,6 +13,7 @@ export default async (req) => {
   try {
     const full = {}, family = {}, dnsFull = {}, dnsFamily = {};
     const rounds = new Set();
+    const roundsFull = {}, roundsFamily = {}, raceNames = {}; // in quali round è partito ogni pilota, e nome di ogni round
     let offset = 0, total = 1, attempts = 0;
     while (offset < total) {
       const res = await fetch(`${API}/${year}/results.json?limit=100&offset=${offset}`, { headers: { 'user-agent': 'murodasolo-f1' } });
@@ -23,6 +24,7 @@ export default async (req) => {
       total = Number(mr.total || 0);
       for (const race of (mr.RaceTable?.Races || [])) {
         rounds.add(race.round);
+        raceNames[Number(race.round)] = race.raceName || '';
         for (const r of (race.Results || [])) {
           const st = String(r.status || '').toLowerCase();
           const fn = norm(`${r.Driver?.givenName || ''} ${r.Driver?.familyName || ''}`);
@@ -36,6 +38,8 @@ export default async (req) => {
           }
           full[fn] = (full[fn] || 0) + 1;
           family[fam] = (family[fam] || 0) + 1;
+          (roundsFull[fn] = roundsFull[fn] || []).push(Number(race.round));
+          (roundsFamily[fam] = roundsFamily[fam] || []).push(Number(race.round));
         }
       }
       offset += 100;
@@ -43,7 +47,7 @@ export default async (req) => {
     }
     const thisYear = new Date().getFullYear();
     const maxAge = Number(year) < thisYear ? 7 * 24 * 3600 : 6 * 3600;
-    return new Response(JSON.stringify({ year, races: rounds.size, full, family, dnsFull, dnsFamily }), {
+    return new Response(JSON.stringify({ year, races: rounds.size, full, family, dnsFull, dnsFamily, roundsFull, roundsFamily, raceNames }), {
       status: 200,
       headers: { 'content-type': 'application/json', 'cache-control': `public, max-age=${maxAge}`, 'netlify-cdn-cache-control': `public, max-age=${maxAge}` }
     });
