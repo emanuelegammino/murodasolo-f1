@@ -3224,6 +3224,7 @@
             };
             const runTag = (run) => run.from === run.to ? eventName[run.from] : `${eventName[run.from]} → ${eventName[run.to]}`;
 
+            const drvGpYearsCat = {};
             const drvEvents = {}, drvGp = {}, drvWeekend = {}, drvYears = {}, drvGps = {}, drvTeams = {}, drvEngines = {}, drvGpYears = {}, drvFirst = {}, drvLast = {};
             const teamYearDrivers = {}, teamWeekend = {}, teamSession = {}, teamDrivers = {};
             const sessionMap = {}, yearMuri = {}, yearGpWith = {};
@@ -3241,6 +3242,8 @@
                 (drvTeams[d] = drvTeams[d] || new Set()).add(cCode);
                 const eng = engineFor(yr, cCode); if (eng) (drvEngines[d] = drvEngines[d] || new Set()).add(eng);
                 ((drvGpYears[gk] = drvGpYears[gk] || { name: d, gp, years: new Set() }).years).add(Number(yr));
+                const catK = `${getSessionCategory(lg.session)}|${gk}`;
+                ((drvGpYearsCat[catK] = drvGpYearsCat[catK] || { cat: getSessionCategory(lg.session), name: d, gp, years: new Set() }).years).add(Number(yr));
                 if (!drvFirst[d] || chrono(lg) < chrono(drvFirst[d])) drvFirst[d] = lg;
                 if (!drvLast[d] || chrono(lg) > chrono(drvLast[d])) drvLast[d] = lg;
 
@@ -3263,12 +3266,15 @@
             otherRecords.drivers.gps = byCount(Object.keys(drvGps).map(d => ({ name: d, tag: `${drvGps[d].size} GP`, count: drvGps[d].size })));
             otherRecords.drivers.teams = byCount(Object.keys(drvTeams).map(d => ({ name: d, tag: [...drvTeams[d]].join(', '), count: drvTeams[d].size })));
             otherRecords.drivers.engines = byCount(Object.keys(drvEngines).map(d => ({ name: d, tag: [...drvEngines[d]].join(', '), count: drvEngines[d].size })));
-            otherRecords.drivers.repeat = byCount(Object.values(drvGpYears).map(x => {
+            const repeatOf = (arr) => byCount(arr.map(x => {
                 const ys = [...x.years].sort((a, b) => a - b); let best = [ys[0], ys[0]], s0 = ys[0];
                 ys.forEach((y, i) => { if (i && y !== ys[i - 1] + 1) s0 = y; if (y - s0 > best[1] - best[0]) best = [s0, y]; });
                 const len = best[1] - best[0] + 1;
                 return { name: x.name, tag: `${x.gp} ${best[0]}–${best[1]}`, count: len };
             }).filter(e => e.count >= 2));
+            otherRecords.drivers.repeat = repeatOf(Object.values(drvGpYears));
+            otherRecords.drivers.repeatCat = {};
+            ['race', 'quali', 'fp', 'sprint'].forEach(c => { otherRecords.drivers.repeatCat[c] = repeatOf(Object.values(drvGpYearsCat).filter(x => x.cat === c)); });
             otherRecords.drivers.chrono = Object.keys(drvFirst).map(d => ({ name: d, first: drvFirst[d], last: drvLast[d] }))
                 .sort((a, b) => chrono(a.first) - chrono(b.first));
 
@@ -3604,8 +3610,12 @@
                         ...(allTime ? [{ id: 'm_season', label: 'In una stagione', list: sr.total }] : []),
                         { id: 'm_consec', label: 'Consecutivamente', list: o.streak, unit: ['GP', 'GP'] },
                         { id: 'm_weekend', label: 'In un weekend', list: o.weekend },
-                        { id: 'm_gp', label: 'Nello stesso Gran Premio', list: o.sameGp },
-                        { id: 'm_repeat', label: 'Nello stesso Gran Premio, anni di fila', list: o.repeat, unit: ['anno', 'anni'] },
+                        { id: 'm_gp', label: 'Nello stesso weekend di Gran Premio', list: o.sameGp },
+                        { id: 'm_repeat', label: 'Stesso weekend di GP, anni di fila', list: o.repeat },
+                        { id: 'm_repeat_race', label: 'In gara nello stesso GP, anni di fila', list: o.repeatCat.race },
+                        { id: 'm_repeat_quali', label: 'In qualifica nello stesso GP, anni di fila', list: o.repeatCat.quali },
+                        { id: 'm_repeat_fp', label: 'In prova libera nello stesso GP, anni di fila', list: o.repeatCat.fp },
+                        { id: 'm_repeat_sprint', label: 'In sprint nello stesso GP, anni di fila', list: o.repeatCat.sprint },
                         { id: 'm_team', label: 'Con la stessa scuderia', list: stats.pairRecords.team },
                         { id: 'm_engine', label: 'Con lo stesso motore', list: stats.pairRecords.engine },
                         { id: 'm_teams', label: 'Con scuderie diverse', list: o.teams, unit: ['scuderia', 'scuderie'] },
