@@ -2962,9 +2962,9 @@
                     });
                 }
 
-                seasonStandings.drivers[yr] = Object.values(dMap).sort(compareF1Entities).map(x => ({ name: x.name, value: state.scoringMode === 'sixToOne' ? `${x.points} pt` : `${x.crashes} muri` }));
-                seasonStandings.constructors[yr] = Object.values(cMap).sort(compareF1Entities).map(x => ({ name: x.name, value: state.scoringMode === 'sixToOne' ? `${x.points} pt` : `${x.crashes} muri` }));
-                seasonStandings.gps[yr] = Object.values(gMap).sort(compareF1Entities).map(x => ({ name: x.name, value: state.scoringMode === 'sixToOne' ? `${x.points} pt` : `${x.crashes} muri` }));
+                seasonStandings.drivers[yr] = Object.values(dMap).sort(compareF1Entities).map(x => ({ name: x.name, value: String(state.scoringMode === 'sixToOne' ? x.points : x.crashes) }));
+                seasonStandings.constructors[yr] = Object.values(cMap).sort(compareF1Entities).map(x => ({ name: x.name, value: String(state.scoringMode === 'sixToOne' ? x.points : x.crashes) }));
+                seasonStandings.gps[yr] = Object.values(gMap).sort(compareF1Entities).map(x => ({ name: x.name, value: String(state.scoringMode === 'sixToOne' ? x.points : x.crashes) }));
                 const gWinner = Object.values(gMap).sort(compareF1Entities)[0];
                 if (gWinner) {
                     if (!gpHofMap[gWinner.name]) gpHofMap[gWinner.name] = { name: gWinner.name, titles: [] };
@@ -3631,8 +3631,8 @@
                 }, sessionSection, condSection];
             }
 
-            const valueOf = (e, it) => e.display || (it.unit ? `${e.count} ${e.count === 1 ? it.unit[0] : it.unit[1]}`
-                : `${e.count} ${e.count === 1 ? 'muro' : 'muri'}${(six && e.points != null) ? ` · ${e.points} pt` : ''}`);
+            // Solo il numero (niente "muri", "titoli", "stagioni"...); con il 6-5-4-3-2-1 i punti dove disponibili
+            const valueOf = (e) => String(e.display != null && e.display !== '' ? e.display : ((six && e.points != null) ? e.points : e.count));
 
             return sections.map(sec => {
                 const sKey = `${tab}|sec|${sec.title}`;
@@ -3678,10 +3678,10 @@
                                                 <div class="w-full px-3 py-2 rounded-xl bg-[#131823] border border-[#232B42] flex items-center justify-between gap-2 text-xs">
                                                     <div class="flex items-center gap-2.5 min-w-0">
                                                         ${it.ordered === false ? '' : `<span class="font-mono text-[11px] font-bold text-gray-400 w-6 shrink-0">${idx + 1}</span>`}
-                                                        <span class="font-bold text-white truncate">${escapeHtml(e.name)}</span>
-                                                        ${e.tag ? `<span class="px-1.5 py-0.5 rounded bg-[#0B0E14] border border-[#232B42] font-mono text-[10px] text-gray-400 truncate">${escapeHtml(e.tag)}</span>` : ''}
+                                                        <span class="font-bold text-white" style="flex-shrink:0">${escapeHtml(e.name)}</span>
+                                                        ${e.tag ? `<span class="px-1.5 py-0.5 rounded bg-[#0B0E14] border border-[#232B42] font-mono text-[10px] text-gray-400 truncate min-w-0">${escapeHtml(e.tag)}</span>` : ''}
                                                     </div>
-                                                    <span class="font-mono font-extrabold text-amber-300 shrink-0 ml-2">${escapeHtml(valueOf(e, it))}</span>
+                                                    <span class="font-mono font-extrabold text-amber-300 shrink-0 ml-2">${escapeHtml(valueOf(e))}</span>
                                                 </div>`).join('')}
                                         </div>`}
                                     </div>` : ''}
