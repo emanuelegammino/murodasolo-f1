@@ -3321,12 +3321,21 @@
                     const cnt = {}; logs.forEach(l => { cnt[l.teamCode] = (cnt[l.teamCode] || 0) + 1; });
                     return Object.entries(cnt).sort((a, b) => b[1] - a[1])[0]?.[0] || null;
                 };
-                const yearsWithMuri = (name) => sortedKeys.filter(yr => (state.seasons[yr]?.logs || []).some(l => countsInStandings(l) && (type === 'drivers' ? l.driverName === name : type === 'constructors' ? (l.teamName || TEAM_NAME_MAP[(l.teamCode || '').toUpperCase()]) === name : normalizeGpName(l.gp) === name)));
+                // Stagioni in archivio in cui il pilota/scuderia/GP era presente (elenco piloti, calendario o muri)
+                const yearsPresent = (name) => sortedKeys.filter(yr => {
+                    const s = state.seasons[yr] || {};
+                    if (type === 'drivers') return (s.drivers || []).some(d => d.name === name) || (s.logs || []).some(l => l.driverName === name);
+                    if (type === 'constructors') return (s.drivers || []).some(d => (d.teamName || TEAM_NAME_MAP[(d.teamCode || '').toUpperCase()]) === name)
+                        || (s.logs || []).some(l => (l.teamName || TEAM_NAME_MAP[(l.teamCode || '').toUpperCase()]) === name);
+                    return (s.calendar || CALENDARS_BY_YEAR[yr] || []).some(c => normalizeGpName(c.gp) === name);
+                });
+                const maxGap = (ys) => { let best = { gap: 0, from: null, to: null }; const n = ys.map(Number).sort((a, b) => a - b); n.forEach((y, i) => { if (i && y - n[i - 1] > best.gap) best = { gap: y - n[i - 1], from: n[i - 1], to: y }; }); return best; };
                 titleStats[type] = {
                     number: byCount(champs.map(e => ({ name: e.name, tag: e.titles.join(', '), count: e.titles.length }))),
                     chrono: yrs.map(yr => ({ name: seasonStandings[type][yr][0]?.name || '—', tag: yr, display: seasonStandings[type][yr][0]?.value || '' })).reverse(),
                     consecutive: byCount(champs.map(e => ({ name: e.name, tag: e.titles.join(', '), count: consec(e.titles) }))),
-                    before: byCount(champs.map(e => ({ name: e.name, tag: `1° titolo ${e.titles[0]}`, count: yearsWithMuri(e.name).filter(y => Number(y) < Number(e.titles[0])).length }))),
+                    before: byCount(champs.map(e => ({ name: e.name, tag: `1° titolo ${e.titles[0]}`, count: yearsPresent(e.name).filter(y => Number(y) < Number(e.titles[0])).length }))),
+                    gap: byCount(champs.filter(e => e.titles.length > 1).map(e => { const g = maxGap(e.titles); return { name: e.name, tag: `${g.from} → ${g.to}`, count: g.gap }; })),
                     seconds: byCount(all.filter(e => e.seconds.length).map(e => ({ name: e.name, tag: e.seconds.join(', '), count: e.seconds.length }))),
                     podiums: byCount(all.filter(e => e.podiums.length).map(e => ({ name: e.name, tag: e.podiums.join(', '), count: e.podiums.length }))),
                     best: all.map(e => ({ name: e.name, tag: e.bestYears.join(', '), count: e.best, display: `${e.best}°` })).sort((a, b) => (a.count - b.count) || a.name.localeCompare(b.name))
@@ -3334,6 +3343,17 @@
                 if (type === 'drivers') {
                     titleStats.drivers.teams = byCount(champs.map(e => { const t = [...new Set(e.titles.map(y => champTeams(e.name, y)).filter(Boolean))]; return { name: e.name, tag: t.join(', '), count: t.length }; }));
                     titleStats.drivers.engines = byCount(champs.map(e => { const t = [...new Set(e.titles.map(y => engineFor(y, champTeams(e.name, y))).filter(Boolean))]; return { name: e.name, tag: t.join(', '), count: t.length }; }));
+                    const sameOf = (keyFn, labelFn) => {
+                        const out = {};
+                        champs.forEach(e => e.titles.forEach(y => {
+                            const k = keyFn(e.name, y); if (!k) return;
+                            const id = `${e.name}|${k}`;
+                            (out[id] = out[id] || { name: e.name, tag: labelFn(k), count: 0 }).count += 1;
+                        }));
+                        return byCount(Object.values(out));
+                    };
+                    titleStats.drivers.sameTeam = sameOf((n, y) => champTeams(n, y), k => TEAM_NAME_MAP[k] || k);
+                    titleStats.drivers.sameEngine = sameOf((n, y) => engineFor(y, champTeams(n, y)), k => k);
                 }
             });
 
@@ -3497,8 +3517,10 @@
             const titlesSection = tab === 'gps' ? {
                 title: "GP più distruttivo dell'anno", trophy: true, items: [
                     { id: 't_num', label: 'Per numero', list: ts.number, unit: ['titolo', 'titoli'] },
-                    { id: 't_chr', label: 'Cronologia', hint: 'Il GP più distruttivo di ogni stagione conclusa', list: ts.chrono, ordered: false },
+                    { id: 't_chr', label: 'Cronologia', list: ts.chrono, ordered: false },
                     { id: 't_con', label: 'Consecutivamente', list: ts.consecutive, unit: ['anno', 'anni'] },
+                    { id: 't_gap', label: 'Intervallo tra due titoli', list: ts.gap, unit: ['anno', 'anni'] },
+                    { id: 't_bef', label: 'Stagioni prima del primo titolo', list: ts.before, unit: ['stagione', 'stagioni'] },
                     { id: 't_2nd', label: 'Secondo posto', list: ts.seconds, unit: ['volta', 'volte'] },
                     { id: 't_pod', label: 'Podio', list: ts.podiums, unit: ['volta', 'volte'] },
                     { id: 't_best', label: 'Migliore posizione', list: ts.best }
@@ -3506,12 +3528,15 @@
             } : {
                 title: 'Titoli di campione del mondo', trophy: true, items: [
                     { id: 't_num', label: 'Per numero', list: ts.number, unit: ['titolo', 'titoli'] },
-                    { id: 't_chr', label: 'Cronologia', hint: 'Il campione di ogni stagione conclusa', list: ts.chrono, ordered: false },
+                    { id: 't_chr', label: 'Cronologia', list: ts.chrono, ordered: false },
                     { id: 't_con', label: 'Consecutivamente', list: ts.consecutive, unit: ['titolo', 'titoli'] },
-                    { id: 't_bef', label: 'Stagioni a muro prima del primo titolo', list: ts.before, unit: ['stagione', 'stagioni'] },
+                    { id: 't_gap', label: 'Intervallo tra due titoli', list: ts.gap, unit: ['anno', 'anni'] },
+                    { id: 't_bef', label: 'Stagioni prima del primo titolo', list: ts.before, unit: ['stagione', 'stagioni'] },
                     ...(tab === 'drivers' ? [
-                        { id: 't_teams', label: 'Con i costruttori più diversi', list: ts.teams, unit: ['costruttore', 'costruttori'] },
-                        { id: 't_eng', label: 'Con i motori più diversi', list: ts.engines, unit: ['motore', 'motori'] }
+                        { id: 't_teams', label: 'Titoli con scuderie diverse', list: ts.teams, unit: ['scuderia', 'scuderie'] },
+                        { id: 't_eng', label: 'Titoli con motori diversi', list: ts.engines, unit: ['motore', 'motori'] },
+                        { id: 't_steam', label: 'Titoli con la stessa scuderia', list: ts.sameTeam, unit: ['titolo', 'titoli'] },
+                        { id: 't_seng', label: 'Titoli con lo stesso motore', list: ts.sameEngine, unit: ['titolo', 'titoli'] }
                     ] : []),
                     { id: 't_2nd', label: 'Vice-campione', list: ts.seconds, unit: ['volta', 'volte'] },
                     { id: 't_pod', label: 'Podio', list: ts.podiums, unit: ['volta', 'volte'] },
@@ -3558,16 +3583,16 @@
                 sections = [titlesSection, {
                     title: 'Muri', desc: 'Classifiche e curiosità sui muri dei piloti', items: [
                         { id: 'm_num', label: 'Per numero', list: stats.totalLists.drivers },
-                        { id: 'm_chr', label: 'Cronologia', hint: 'Chi ha detenuto il record di muri nel tempo', list: stats.recordChronos.drivers, ordered: false },
+                        { id: 'm_chr', label: 'Cronologia', list: stats.recordChronos.drivers, ordered: false },
                         ...(allTime ? [{ id: 'm_season', label: 'In una stagione', list: sr.total }] : []),
                         { id: 'm_consec', label: 'Consecutivamente', hint: 'GP di fila con almeno un muro', list: o.streak, unit: ['GP', 'GP'] },
                         { id: 'm_weekend', label: 'In un weekend', list: o.weekend },
                         { id: 'm_gp', label: 'Nello stesso Gran Premio', list: o.sameGp },
                         { id: 'm_repeat', label: 'Nello stesso Gran Premio, anni di fila', list: o.repeat, unit: ['anno', 'anni'] },
-                        { id: 'm_team', label: 'Con lo stesso costruttore', list: stats.pairRecords.team },
+                        { id: 'm_team', label: 'Con la stessa scuderia', list: stats.pairRecords.team },
                         { id: 'm_engine', label: 'Con lo stesso motore', list: stats.pairRecords.engine },
-                        { id: 'm_teams', label: 'Con i costruttori più diversi', list: o.teams, unit: ['costruttore', 'costruttori'] },
-                        { id: 'm_engines', label: 'Con i motori più diversi', list: o.engines, unit: ['motore', 'motori'] },
+                        { id: 'm_teams', label: 'Con scuderie diverse', list: o.teams, unit: ['scuderia', 'scuderie'] },
+                        { id: 'm_engines', label: 'Con motori diversi', list: o.engines, unit: ['motore', 'motori'] },
                         { id: 'm_seasons', label: 'In più stagioni diverse', list: o.seasons, unit: ['stagione', 'stagioni'] },
                         { id: 'm_gps', label: 'In più Gran Premi diversi', list: o.gps, unit: ['GP', 'GP'] },
                         Array.isArray(incidence)
@@ -3580,12 +3605,12 @@
                 sections = [titlesSection, {
                     title: 'Muri', desc: 'Classifiche e curiosità sui muri delle scuderie', items: [
                         { id: 'm_num', label: 'Per numero', list: stats.totalLists.constructors },
-                        { id: 'm_chr', label: 'Cronologia', hint: 'Chi ha detenuto il record di muri nel tempo', list: stats.recordChronos.constructors, ordered: false },
+                        { id: 'm_chr', label: 'Cronologia', list: stats.recordChronos.constructors, ordered: false },
                         ...(allTime ? [{ id: 'm_season', label: 'In una stagione', list: sr.total }] : []),
                         { id: 'm_pair', label: 'Coppia di compagni di squadra in una stagione', list: o.pair },
                         { id: 'm_dblw', label: 'Doppietta nello stesso weekend', list: o.doubleWeekend, unit: ['volta', 'volte'] },
                         { id: 'm_dbls', label: 'Doppietta nella stessa sessione', list: o.doubleSession, unit: ['volta', 'volte'] },
-                        { id: 'm_drv', label: 'Con i piloti più diversi', list: o.drivers, unit: ['pilota', 'piloti'] }
+                        { id: 'm_drv', label: 'Con piloti diversi', list: o.drivers, unit: ['pilota', 'piloti'] }
                     ]
                 }, sessionSection, condSection];
             } else {
@@ -3629,18 +3654,30 @@
                         const iKey = `${tab}|item|${sec.title}|${it.id}`;
                         const iOpen = !!state.openStatCards[iKey];
                         const list = it.list || [];
+                        const leader = list[0];
+                        const leadVal = leader ? (leader.display || leader.count) : null;
+                        const ties = (leader && it.ordered !== false) ? list.filter(e => (e.display || e.count) === leadVal) : (leader ? [leader] : []);
+                        const shortTag = leader && leader.tag && String(leader.tag).length <= 14 ? ` · ${leader.tag}` : '';
+                        const leaderLabel = it.message ? it.message
+                            : !leader ? 'Nessun episodio'
+                            : ties.length === 1 ? `${leader.name}${shortTag}`
+                            : `${ties.length} a pari merito`;
                         return `
                             <div>
                                 <button type="button" data-action="toggle-stat-card" data-key="${escapeHtml(iKey)}"
-                                    class="w-full px-4 py-3 hover:bg-[#192033] flex items-center justify-between gap-3 text-left cursor-pointer">
+                                    class="w-full px-4 py-3.5 hover:bg-[#192033] flex items-center justify-between gap-3 text-left cursor-pointer">
                                     <div class="min-w-0">
-                                        <div class="text-sm font-bold text-sky-300">${escapeHtml(it.label)}</div>
+                                        <div class="text-[11px] font-mono font-bold uppercase tracking-wider text-gray-400">${escapeHtml(it.label)}</div>
+                                        <div class="flex items-center gap-2 mt-1">
+                                            <span class="text-sm font-extrabold text-white leading-snug">${escapeHtml(leaderLabel)}</span>
+                                            ${leader ? `<i class="fa-solid fa-chevron-down text-xs text-gray-400 transition-transform ${iOpen ? 'rotate-180' : ''}"></i>` : ''}
+                                        </div>
                                         ${it.hint ? `<div class="text-[11px] font-mono text-gray-400 mt-0.5">${escapeHtml(it.hint)}</div>` : ''}
                                     </div>
-                                    <i class="fa-solid fa-chevron-down text-[10px] text-gray-500 transition-transform ${iOpen ? 'rotate-180' : ''}"></i>
+                                    ${leader ? `<span style="min-width:2.5rem" class="px-2 h-10 rounded-2xl bg-[#0B0E14] border border-[#232B42] flex items-center justify-center font-mono text-sm font-black text-white shrink-0">${escapeHtml(String(leadVal))}</span>` : ''}
                                 </button>
-                                ${iOpen ? `
-                                    <div class="px-4 pb-4 pt-1 bg-[#0B0E14]/70 fade-in">
+                                ${(iOpen && leader) ? `
+                                    <div class="px-4 pb-4 pt-2 bg-[#0B0E14]/70 border-t border-[#232B42]/50 fade-in">
                                         ${it.message ? `<p class="text-xs text-gray-400 py-2">${escapeHtml(it.message)}</p>`
                                         : !list.length ? '<p class="text-xs text-gray-400 py-2">Nessun episodio.</p>'
                                         : `<div class="flex flex-col gap-1.5 max-h-80 overflow-y-auto pr-1 pt-1">
