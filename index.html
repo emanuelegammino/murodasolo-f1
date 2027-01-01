@@ -3378,9 +3378,8 @@
                     if (cnt[k] > best) {
                         best = cnt[k];
                         const lastHolder = out[out.length - 1];
-                        const tag = `${normalizeGpName(l.gp)} ${l.year}`;
-                        if (lastHolder && lastHolder.name === k) { lastHolder.count = best; lastHolder.tag = `da ${lastHolder.since} a ${tag}`; }
-                        else out.push({ name: k, since: tag, tag: `da ${tag}`, count: best });
+                        // Una riga per ogni sorpasso: GP in cui diventa recordman e muri in quel momento
+                        if (!lastHolder || lastHolder.name !== k) out.push({ name: k, tag: `${normalizeGpName(l.gp)} ${l.year}`, count: best });
                     }
                 });
                 return out.reverse();
