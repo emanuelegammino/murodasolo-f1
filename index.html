@@ -3447,6 +3447,24 @@
                 return out;
             };
 
+            // Condizioni della pista per sessione (asciutto/bagnato × gara/qualifica/prove/sprint)
+            const condSession = {};
+            ['drivers', 'constructors', 'gps'].forEach(t => { condSession[t] = { wet: {}, dry: {} }; });
+            periodLogs.forEach(l => {
+                const cond = l.trackCondition === 'wet' ? 'wet' : 'dry';
+                const cat = getSessionCategory(l.session);
+                const cCode = (l.teamCode || 'UNK').toUpperCase();
+                const names = { drivers: l.driverName, constructors: l.teamName || TEAM_NAME_MAP[cCode] || cCode, gps: normalizeGpName(l.gp) };
+                Object.keys(names).forEach(t => {
+                    const b = condSession[t][cond][cat] = condSession[t][cond][cat] || {};
+                    const e = b[names[t]] = b[names[t]] || { name: names[t], tag: '', count: 0, points: 0 };
+                    e.count += 1; e.points += getSessionPoints(l.session, state.scoringMode);
+                });
+            });
+            Object.keys(condSession).forEach(t => ['wet', 'dry'].forEach(c => Object.keys(condSession[t][c]).forEach(cat => {
+                condSession[t][c][cat] = byCount(Object.values(condSession[t][c][cat]));
+            })));
+
             // Cronologia di tutti i muri del periodo (dal più recente), con numero progressivo
             const sortedPeriod = [...periodLogs].sort((a, b) => chrono(a) - chrono(b));
             const allMuriChrono = (nameFn) => sortedPeriod.map((l, i) => ({
@@ -3454,6 +3472,7 @@
             }));
 
             return {
+                condSession,
                 allMuriChrono: {
                     drivers: allMuriChrono(l => l.driverName),
                     constructors: allMuriChrono(l => l.teamName || TEAM_NAME_MAP[(l.teamCode || '').toUpperCase()] || l.teamCode)
@@ -3644,7 +3663,11 @@
             const condSection = {
                 title: 'Condizioni della pista', icon: 'fa-cloud-sun-rain text-amber-300', intro: `☀️ ${cond.totalDry} muri sull'asciutto · 🌧️ ${cond.totalWet} sul bagnato`, items: [
                     { id: 'c_wet', label: 'Sul bagnato', list: mapSimple(cond.wet) },
-                    { id: 'c_dry', label: "Sull'asciutto", list: mapSimple(cond.dry) }
+                    { id: 'c_dry', label: "Sull'asciutto", list: mapSimple(cond.dry) },
+                    ...[['race', 'in gara'], ['quali', 'in qualifica'], ['fp', 'in prova libera'], ['sprint', 'in sprint']].flatMap(([cat, lbl]) => [
+                        { id: `c_wet_${cat}`, label: `Sul bagnato, ${lbl}`, list: (stats.condSession[tab].wet[cat] || []) },
+                        { id: `c_dry_${cat}`, label: `Sull'asciutto, ${lbl}`, list: (stats.condSession[tab].dry[cat] || []) }
+                    ])
                 ]
             };
 
