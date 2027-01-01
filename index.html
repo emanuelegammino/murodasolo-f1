@@ -3316,6 +3316,57 @@
             otherRecords.drivers.chrono = Object.keys(drvFirst).map(d => ({ name: d, first: drvFirst[d], last: drvLast[d] }))
                 .sort((a, b) => chrono(a.first) - chrono(b.first));
 
+            // ===== ALTRE STATISTICHE STILE STATSF1 =====
+            const evIdx = {}; eventKeys.forEach((k, i) => { evIdx[k] = i; });
+            const evOf = (lg) => `${lg.year}|${Number(lg.round)}`;
+            const drvEvSorted = {};
+            Object.keys(drvEvents).forEach(d => { drvEvSorted[d] = [...drvEvents[d]].filter(k => evIdx[k] != null).sort((x, y) => evIdx[x] - evIdx[y]); });
+            // Consecutivamente a inizio stagione: GP di fila con un muro partendo dal primo GP dell'anno
+            otherRecords.drivers.streakStart = byCount(Object.keys(drvEvSorted).map(d => {
+                let best = { len: 0, yr: '' };
+                periodYearsAsc.forEach(yr => {
+                    const evs = eventKeys.filter(k => k.startsWith(`${yr}|`));
+                    let n = 0; for (const k of evs) { if (drvEvents[d].has(k)) n += 1; else break; }
+                    if (n > best.len) best = { len: n, yr };
+                });
+                return { name: d, tag: best.yr ? `${best.yr}` : '', count: best.len };
+            }).filter(e => e.count > 0));
+            // Ultimo muro di ogni pilota (dal più recente)
+            otherRecords.drivers.last = Object.keys(drvLast).map(d => ({ name: d, tag: `${normalizeGpName(drvLast[d].gp)} · ${sessionLabel(drvLast[d].session)}`, display: String(drvLast[d].year), k: chrono(drvLast[d]) }))
+                .sort((x, y) => y.k - x.k);
+            // Intervallo più lungo (in GP) tra due muri consecutivi dello stesso pilota
+            otherRecords.drivers.gap = byCount(Object.keys(drvEvSorted).filter(d => drvEvSorted[d].length > 1).map(d => {
+                const ev = drvEvSorted[d]; let best = { n: 0, from: null, to: null };
+                for (let i = 1; i < ev.length; i++) { const n = evIdx[ev[i]] - evIdx[ev[i - 1]]; if (n > best.n) best = { n, from: ev[i - 1], to: ev[i] }; }
+                return { name: d, tag: `${eventName[best.from]} → ${eventName[best.to]}`, count: best.n };
+            }));
+            // Intervallo tra il primo e l'ultimo muro (in GP)
+            otherRecords.drivers.span = byCount(Object.keys(drvEvSorted).filter(d => drvEvSorted[d].length > 1).map(d => {
+                const ev = drvEvSorted[d];
+                return { name: d, tag: `${eventName[ev[0]]} → ${eventName[ev[ev.length - 1]]}`, count: evIdx[ev[ev.length - 1]] - evIdx[ev[0]] };
+            }));
+            // Stagioni consecutive con almeno un muro
+            otherRecords.drivers.yearsRow = byCount(Object.keys(drvYears).map(d => {
+                const ys = [...drvYears[d]].map(Number).sort((x, y) => x - y); let best = [ys[0], ys[0]], s0 = ys[0];
+                ys.forEach((y, i) => { if (i && y !== ys[i - 1] + 1) s0 = y; if (y - s0 > best[1] - best[0]) best = [s0, y]; });
+                return { name: d, tag: best[0] === best[1] ? `${best[0]}` : `${best[0]}–${best[1]}`, count: best[1] - best[0] + 1 };
+            }));
+            // Per circuito
+            const drvCirc = {}, drvCircSet = {};
+            periodLogs.forEach(lg => {
+                const c = normalizeCircuitName(lg.circuit) || normalizeGpName(lg.gp);
+                const k = `${lg.driverName}|${c}`;
+                (drvCirc[k] = drvCirc[k] || { name: lg.driverName, tag: c, count: 0 }).count += 1;
+                (drvCircSet[lg.driverName] = drvCircSet[lg.driverName] || new Set()).add(c);
+            });
+            otherRecords.drivers.sameCircuit = byCount(Object.values(drvCirc));
+            otherRecords.drivers.circuits = byCount(Object.keys(drvCircSet).map(d => ({ name: d, tag: '', count: drvCircSet[d].size })));
+            // Piloti diversi a muro in una stagione
+            otherRecords.gps.driversPerSeason = periodYearsAsc.map(yr => {
+                const set = new Set(periodLogs.filter(l => String(l.year) === String(yr)).map(l => l.driverName));
+                return { name: `Stagione ${yr}`, tag: '', count: set.size };
+            }).filter(e => e.count).sort((x, y) => (y.count - x.count) || x.name.localeCompare(y.name));
+
             otherRecords.constructors.pair = byCount(Object.values(teamYearDrivers).map(t => {
                 const top = Object.entries(t.drivers).sort((a, b) => b[1] - a[1]).slice(0, 2);
                 return { name: top.map(x => x[0]).join(' & '), tag: `${t.team} ${t.yr}`, count: top.reduce((n, x) => n + x[1], 0), pair: top.length };
@@ -3696,8 +3747,13 @@
                         { id: 'm_chr', label: 'Cronologia', list: stats.allMuriChrono.drivers, ordered: false },
                         { id: 'm_rchr', label: 'Cronologia del record', list: stats.recordChronos.drivers, ordered: false },
                         { id: 'm_rdur', label: 'GP da detentore del record', list: stats.recordChronos.durationDrivers },
+                        { id: 'm_last', label: 'Ultimo muro', list: o.last, ordered: false },
                         ...(allTime ? [{ id: 'm_season', label: 'In una stagione', list: sr.total }] : []),
+                        ...(allTime ? [{ id: 'm_season_nt', label: 'In una stagione senza vincere il titolo', list: (sr.total || []).filter(e => !(stats.titleStats.drivers.chrono || []).some(c => c.name === e.name && String(c.display) === String(e.tag))) }] : []),
                         { id: 'm_consec', label: 'Consecutivamente', list: o.streak, unit: ['GP', 'GP'] },
+                        { id: 'm_consec_start', label: 'Consecutivamente a inizio stagione', list: o.streakStart },
+                        { id: 'm_gap', label: 'Intervallo tra due muri', list: o.gap },
+                        { id: 'm_span', label: "Intervallo tra il primo e l'ultimo", list: o.span },
                         { id: 'm_weekend', label: 'In un weekend', list: o.weekend },
                         { id: 'm_gp', label: 'Nello stesso weekend di Gran Premio', list: o.sameGp },
                         { id: 'm_repeat', label: 'Stesso weekend di GP, anni di fila', list: o.repeat },
@@ -3711,6 +3767,9 @@
                         { id: 'm_engines', label: 'Con motori diversi', list: o.engines, unit: ['motore', 'motori'] },
                         { id: 'm_seasons', label: 'In più stagioni diverse', list: o.seasons, unit: ['stagione', 'stagioni'] },
                         { id: 'm_gps', label: 'In più Gran Premi diversi', list: o.gps, unit: ['GP', 'GP'] },
+                        { id: 'm_yrow', label: 'Stagioni consecutive', list: o.yearsRow },
+                        { id: 'm_circ', label: 'Nello stesso circuito', list: o.sameCircuit },
+                        { id: 'm_circs', label: 'In più circuiti diversi', list: o.circuits },
                         Array.isArray(incidence)
                             ? { id: 'm_inc', label: 'Per GP disputato', list: incidence }
                             : { id: 'm_inc', label: 'Per GP disputato', message: incidence.message }
@@ -3744,7 +3803,8 @@
                     title: 'Per stagione', icon: 'fa-calendar-days text-emerald-400', items: [
                         { id: 'y_avg', label: 'Muri per GP', list: o.seasonAvg },
                         { id: 'y_pct', label: 'GP con almeno un muro', list: o.seasonPct },
-                        { id: 'y_streak', label: 'GP consecutivi con almeno un muro', list: o.streak, unit: ['GP', 'GP'] }
+                        { id: 'y_streak', label: 'GP consecutivi con almeno un muro', list: o.streak, unit: ['GP', 'GP'] },
+                        { id: 'y_drivers', label: 'Piloti diversi in una stagione', list: o.driversPerSeason }
                     ]
                 }, sessionSection, condSection];
             }
