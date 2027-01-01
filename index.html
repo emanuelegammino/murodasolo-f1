@@ -3184,7 +3184,118 @@
             });
             const pairRecords = { team: sortRecords(pairTeam), engine: sortRecords(pairEngine) };
 
+            // ===== ALTRI RECORD (nel periodo scelto) =====
+            const byCount = (arr) => arr.sort((a, b) => (b.count - a.count) || String(a.name).localeCompare(String(b.name)));
+            const gpShort = (lg) => normalizeGpName(lg.gp) || `R${lg.round}`;
+            const chrono = (lg) => logChronoKey(lg, lg.year);
+            const periodYearsAsc = [...(state.statsPeriod === 'ALL_TIME' ? sortedKeys : [state.statsPeriod])].sort((a, b) => Number(a) - Number(b));
+
+            // Sequenza cronologica di tutti i GP del periodo (dal calendario; più eventuali round solo nei muri)
+            const eventKeys = [];
+            const eventName = {};
+            periodYearsAsc.forEach(yr => {
+                const rounds = new Set((state.seasons[yr]?.calendar || CALENDARS_BY_YEAR[yr] || []).map(c => Number(c.round)).filter(Boolean));
+                (state.seasons[yr]?.logs || []).forEach(l => { if (Number(l.round)) rounds.add(Number(l.round)); });
+                const cal = state.seasons[yr]?.calendar || CALENDARS_BY_YEAR[yr] || [];
+                [...rounds].sort((a, b) => a - b).forEach(r => {
+                    const k = `${yr}|${r}`;
+                    eventKeys.push(k);
+                    const c = cal.find(x => Number(x.round) === r);
+                    eventName[k] = `${c ? normalizeGpName(c.gp) : 'R' + r} ${yr}`;
+                });
+            });
+            const longestRun = (hasSet) => {
+                let best = { len: 0, from: null, to: null }, cur = 0, start = null;
+                eventKeys.forEach(k => {
+                    if (hasSet.has(k)) { if (!cur) start = k; cur += 1; if (cur > best.len) best = { len: cur, from: start, to: k }; }
+                    else cur = 0;
+                });
+                return best;
+            };
+            const runTag = (run) => run.from === run.to ? eventName[run.from] : `${eventName[run.from]} → ${eventName[run.to]}`;
+
+            const drvEvents = {}, drvGp = {}, drvWeekend = {}, drvYears = {}, drvGps = {}, drvTeams = {}, drvEngines = {}, drvGpYears = {}, drvFirst = {}, drvLast = {};
+            const teamYearDrivers = {}, teamWeekend = {}, teamSession = {}, teamDrivers = {};
+            const sessionMap = {}, yearMuri = {}, yearGpWith = {};
+            const champEvents = new Set();
+            periodLogs.forEach(lg => {
+                const d = lg.driverName, yr = String(lg.year), ev = `${yr}|${Number(lg.round)}`, gp = gpShort(lg);
+                const cCode = (lg.teamCode || 'UNK').toUpperCase();
+                const team = lg.teamName || TEAM_NAME_MAP[cCode] || cCode;
+                (drvEvents[d] = drvEvents[d] || new Set()).add(ev);
+                champEvents.add(ev);
+                const gk = `${d}|${gp}`; drvGp[gk] = drvGp[gk] || { name: d, tag: gp, count: 0 }; drvGp[gk].count += 1;
+                const wk = `${d}|${ev}`; drvWeekend[wk] = drvWeekend[wk] || { name: d, tag: `${gp} ${yr}`, count: 0 }; drvWeekend[wk].count += 1;
+                (drvYears[d] = drvYears[d] || new Set()).add(yr);
+                (drvGps[d] = drvGps[d] || new Set()).add(gp);
+                (drvTeams[d] = drvTeams[d] || new Set()).add(cCode);
+                const eng = engineFor(yr, cCode); if (eng) (drvEngines[d] = drvEngines[d] || new Set()).add(eng);
+                ((drvGpYears[gk] = drvGpYears[gk] || { name: d, gp, years: new Set() }).years).add(Number(yr));
+                if (!drvFirst[d] || chrono(lg) < chrono(drvFirst[d])) drvFirst[d] = lg;
+                if (!drvLast[d] || chrono(lg) > chrono(drvLast[d])) drvLast[d] = lg;
+
+                const ty = `${team}|${yr}`; teamYearDrivers[ty] = teamYearDrivers[ty] || { team, yr, drivers: {} };
+                teamYearDrivers[ty].drivers[d] = (teamYearDrivers[ty].drivers[d] || 0) + 1;
+                const tw = `${team}|${ev}`; (teamWeekend[tw] = teamWeekend[tw] || { team, tag: `${gp} ${yr}`, chrono: chrono(lg), drivers: new Set() }).drivers.add(d);
+                const ts = `${team}|${ev}|${lg.session}`; (teamSession[ts] = teamSession[ts] || { team, tag: `${gp} ${yr} · ${sessionLabel(lg.session)}`, chrono: chrono(lg), drivers: new Set() }).drivers.add(d);
+                (teamDrivers[team] = teamDrivers[team] || new Set()).add(d);
+
+                const sk = `${ev}|${lg.session}`; sessionMap[sk] = sessionMap[sk] || { name: `${gp} ${yr}`, tag: sessionLabel(lg.session), count: 0 }; sessionMap[sk].count += 1;
+                yearMuri[yr] = (yearMuri[yr] || 0) + 1;
+                (yearGpWith[yr] = yearGpWith[yr] || new Set()).add(Number(lg.round));
+            });
+
+            const otherRecords = { drivers: {}, constructors: {}, gps: {} };
+            otherRecords.drivers.streak = byCount(Object.keys(drvEvents).map(d => { const r = longestRun(drvEvents[d]); return { name: d, tag: runTag(r), count: r.len }; }));
+            otherRecords.drivers.sameGp = byCount(Object.values(drvGp));
+            otherRecords.drivers.weekend = byCount(Object.values(drvWeekend));
+            otherRecords.drivers.seasons = byCount(Object.keys(drvYears).map(d => ({ name: d, tag: [...drvYears[d]].sort().join(', '), count: drvYears[d].size })));
+            otherRecords.drivers.gps = byCount(Object.keys(drvGps).map(d => ({ name: d, tag: `${drvGps[d].size} GP`, count: drvGps[d].size })));
+            otherRecords.drivers.teams = byCount(Object.keys(drvTeams).map(d => ({ name: d, tag: [...drvTeams[d]].join(', '), count: drvTeams[d].size })));
+            otherRecords.drivers.engines = byCount(Object.keys(drvEngines).map(d => ({ name: d, tag: [...drvEngines[d]].join(', '), count: drvEngines[d].size })));
+            otherRecords.drivers.repeat = byCount(Object.values(drvGpYears).map(x => {
+                const ys = [...x.years].sort((a, b) => a - b); let best = [ys[0], ys[0]], s0 = ys[0];
+                ys.forEach((y, i) => { if (i && y !== ys[i - 1] + 1) s0 = y; if (y - s0 > best[1] - best[0]) best = [s0, y]; });
+                const len = best[1] - best[0] + 1;
+                return { name: x.name, tag: `${x.gp} ${best[0]}–${best[1]}`, count: len };
+            }).filter(e => e.count >= 2));
+            otherRecords.drivers.chrono = Object.keys(drvFirst).map(d => ({ name: d, first: drvFirst[d], last: drvLast[d] }))
+                .sort((a, b) => chrono(a.first) - chrono(b.first));
+
+            otherRecords.constructors.pair = byCount(Object.values(teamYearDrivers).map(t => {
+                const top = Object.entries(t.drivers).sort((a, b) => b[1] - a[1]).slice(0, 2);
+                return { name: top.map(x => x[0]).join(' & '), tag: `${t.team} ${t.yr}`, count: top.reduce((n, x) => n + x[1], 0), pair: top.length };
+            }).filter(e => e.pair === 2));
+            const doubles = (map) => {
+                const out = {};
+                Object.values(map).filter(x => x.drivers.size >= 2).forEach(x => {
+                    const e = out[x.team] = out[x.team] || { name: x.team, tag: '', count: 0, last: 0 };
+                    e.count += 1;
+                    if (x.chrono > e.last) { e.last = x.chrono; e.tag = `ultima: ${x.tag}`; }
+                });
+                return byCount(Object.values(out));
+            };
+            otherRecords.constructors.doubleWeekend = doubles(teamWeekend);
+            otherRecords.constructors.doubleSession = doubles(teamSession);
+            otherRecords.constructors.drivers = byCount(Object.keys(teamDrivers).map(t => ({ name: t, tag: `${teamDrivers[t].size} piloti`, count: teamDrivers[t].size })));
+
+            otherRecords.gps.session = byCount(Object.values(sessionMap));
+            const yearRows = periodYearsAsc.filter(yr => yearMuri[yr]).map(yr => {
+                const cal = state.seasons[yr]?.calendar || CALENDARS_BY_YEAR[yr] || [];
+                const maxLogged = Math.max(0, ...(state.seasons[yr]?.logs || []).map(l => Number(l.round) || 0));
+                const done = state.seasons[yr]?.status === 'completed' ? cal.length : cal.filter(c => Number(c.round) <= maxLogged).length;
+                const gpsDone = done || yearGpWith[yr].size;
+                return { yr, muri: yearMuri[yr], gpsDone, withMuro: yearGpWith[yr].size };
+            });
+            otherRecords.gps.seasonAvg = yearRows.map(r => ({ name: `Stagione ${r.yr}`, tag: `${r.muri} muri in ${r.gpsDone} GP`, count: Math.round((r.muri / r.gpsDone) * 100) / 100, display: (r.muri / r.gpsDone).toFixed(2).replace('.', ',') }))
+                .sort((a, b) => b.count - a.count);
+            otherRecords.gps.seasonPct = yearRows.map(r => ({ name: `Stagione ${r.yr}`, tag: `${r.withMuro} GP su ${r.gpsDone}`, count: Math.round((r.withMuro / r.gpsDone) * 1000) / 10, display: `${Math.round((r.withMuro / r.gpsDone) * 100)}%` }))
+                .sort((a, b) => b.count - a.count);
+            const champRun = longestRun(champEvents);
+            otherRecords.gps.streak = champRun.len ? [{ name: runTag(champRun), tag: '', count: champRun.len }] : [];
+
             return {
+                otherRecords,
                 seasonRecords,
                 pairRecords,
                 editionRankings,
@@ -3214,12 +3325,16 @@
             if (t.includes('distruttivo dell')) return 'Il GP con più muri di ogni stagione conclusa';
             if (t === 'record per sessione') return `${who} con più muri in gara, qualifiche, prove libere e sprint`;
             if (t === 'record in una singola stagione') return `${who} con più muri in un solo campionato`;
-            if (t.startsWith('record pilota con scuderia')) return 'Più muri con la stessa scuderia o lo stesso motore';
+            if (t.startsWith('record pilota con scuderia')) return 'Più muri con la stessa scuderia o lo stesso motore, e con più squadre o motori diversi';
             if (t.startsWith('incidenza')) return 'Muri in rapporto ai GP disputati';
             if (t.startsWith('record per condizioni')) return `${who} con più muri sull'asciutto e sul bagnato`;
             if (t === 'record per singola edizione') return 'Il singolo GP (con anno) con più muri';
             if (t.startsWith('gran premi più')) return 'I GP con più muri nel periodo scelto';
             if (t.startsWith('circuiti più')) return 'I circuiti con più muri nel periodo scelto';
+            if (t === 'altri record pilota') return 'Serie, weekend, GP preferiti e costanza nel tempo';
+            if (t === 'cronologia piloti') return 'Primo e ultimo muro di ogni pilota';
+            if (t === 'altri record scuderia') return 'Coppie, doppiette e piloti diversi a muro';
+            if (t === 'record gran premi e stagioni') return 'Sessioni, stagioni e serie più distruttive';
             return '';
         }
         function applyStatCardCollapse(root) {
@@ -3277,6 +3392,24 @@
             });
         }
 
+        function renderChronoCard(list) {
+            const fmt = (lg) => `${escapeHtml(normalizeGpName(lg.gp) || 'R' + lg.round)} ${escapeHtml(String(lg.year))} · ${escapeHtml(sessionLabel(lg.session))}`;
+            return `
+                <div class="bg-[#131823] border border-[#232B42] rounded-3xl overflow-hidden">
+                    <div class="px-4 py-4 border-b border-[#232B42]">
+                        <h3 class="text-sm sm:text-base font-black uppercase tracking-wide text-white">Cronologia Piloti</h3>
+                    </div>
+                    <div class="p-3 flex flex-col gap-1.5 max-h-[600px] overflow-y-auto">
+                        ${list.length ? list.map(x => `
+                            <div class="w-full px-3 py-2.5 rounded-xl bg-[#0B0E14] border border-[#232B42] text-xs">
+                                <div class="font-bold text-white">${escapeHtml(x.name)}</div>
+                                <div class="font-mono text-[11px] text-gray-400 mt-1">Primo: <span class="text-gray-200">${fmt(x.first)}</span></div>
+                                <div class="font-mono text-[11px] text-gray-400">Ultimo: <span class="text-gray-200">${fmt(x.last)}</span></div>
+                            </div>`).join('') : '<p class="text-xs text-gray-400 px-1 py-2">Nessun episodio.</p>'}
+                    </div>
+                </div>`;
+        }
+
         // Riquadro record con righe espandibili (leader + classifica completa)
         function renderRecordCard({ title, subtitle, listLabel, rows }) {
             const six = state.scoringMode === 'sixToOne';
@@ -3284,7 +3417,7 @@
                 <div class="bg-[#131823] border border-[#232B42] rounded-3xl overflow-hidden">
                     <div class="px-4 py-4 border-b border-[#232B42]">
                         <h3 class="text-sm sm:text-base font-black uppercase tracking-wide text-white">${escapeHtml(title)}</h3>
-                        <p class="text-[11px] font-mono text-gray-400 mt-0.5">${escapeHtml(subtitle)}</p>
+                        ${subtitle ? `<p class="text-[11px] font-mono text-gray-400 mt-0.5">${escapeHtml(subtitle)}</p>` : ''}
                     </div>
                     <div class="divide-y divide-[#232B42]/70">
                         ${rows.map(r => {
@@ -3292,7 +3425,7 @@
                             const leader = list[0];
                             const ties = leader ? list.filter(e => e.count === leader.count) : [];
                             const leaderLabel = !leader ? 'Nessun episodio'
-                                : ties.length === 1 ? `${leader.name} · ${leader.tag}`
+                                : ties.length === 1 ? [leader.name, leader.tag].filter(Boolean).join(' · ')
                                 : `${ties.length} a pari merito`;
                             const isOpen = state.expandedSessionKey === r.id;
                             return `
@@ -3308,7 +3441,7 @@
                                                 ${leader ? `<i class="fa-solid fa-chevron-down text-xs text-gray-400 transition-transform ${isOpen ? 'rotate-180' : ''}"></i>` : ''}
                                             </div>
                                         </div>
-                                        <span class="w-10 h-10 rounded-2xl bg-[#0B0E14] border border-[#232B42] flex items-center justify-center font-mono text-sm font-black text-white shrink-0">${leader ? leader.count : 0}</span>
+                                        <span style="min-width:2.5rem" class="px-2 h-10 rounded-2xl bg-[#0B0E14] border border-[#232B42] flex items-center justify-center font-mono text-sm font-black text-white shrink-0">${leader ? (leader.display || leader.count) : 0}</span>
                                     </button>
                                     ${(isOpen && leader) ? `
                                         <div class="px-4 pb-4 pt-2 bg-[#0B0E14]/70 border-t border-[#232B42]/50 space-y-1.5 fade-in">
@@ -3319,9 +3452,9 @@
                                                         <div class="flex items-center gap-2.5 min-w-0">
                                                             <span class="font-mono text-[11px] font-bold text-gray-400 w-6 shrink-0">#${idx + 1}</span>
                                                             <span class="font-bold text-white truncate">${escapeHtml(e.name)}</span>
-                                                            <span class="px-1.5 py-0.5 rounded bg-[#0B0E14] border border-[#232B42] font-mono text-[10px] text-gray-400 shrink-0">${escapeHtml(e.tag)}</span>
+                                                            ${e.tag ? `<span class="px-1.5 py-0.5 rounded bg-[#0B0E14] border border-[#232B42] font-mono text-[10px] text-gray-400 shrink-0">${escapeHtml(e.tag)}</span>` : ''}
                                                         </div>
-                                                        <span class="font-mono font-extrabold text-amber-300 shrink-0 ml-2">${e.count} ${e.count === 1 ? 'muro' : 'muri'}${six ? ` · ${e.points} pt` : ''}</span>
+                                                        <span class="font-mono font-extrabold text-amber-300 shrink-0 ml-2">${e.display || (r.unit ? `${e.count} ${e.count === 1 ? r.unit[0] : r.unit[1]}` : `${e.count} ${e.count === 1 ? 'muro' : 'muri'}${(six && e.points != null) ? ` · ${e.points} pt` : ''}`)}</span>
                                                     </div>
                                                 `).join('')}
                                             </div>
@@ -4052,11 +4185,53 @@
 
                         ${state.statsTab === 'drivers' ? renderRecordCard({
                             title: 'Record Pilota con Scuderia e Motore',
-                            subtitle: 'Più muri dello stesso pilota con la stessa scuderia o con lo stesso motore',
+                            subtitle: '',
                             listLabel: 'Classifica',
                             rows: [
                                 { id: 'pair_team', label: 'STESSA SCUDERIA', icon: 'fa-shield-halved text-purple-400', list: stats.pairRecords.team },
-                                { id: 'pair_engine', label: 'STESSO MOTORE', icon: 'fa-gears text-amber-400', list: stats.pairRecords.engine }
+                                { id: 'pair_engine', label: 'STESSO MOTORE', icon: 'fa-gears text-amber-400', list: stats.pairRecords.engine },
+                                { id: 'o_teams', label: 'PIÙ SCUDERIE DIVERSE', icon: 'fa-shuffle text-sky-400', list: stats.otherRecords.drivers.teams, unit: ['scuderia', 'scuderie'] },
+                                { id: 'o_engines', label: 'PIÙ MOTORI DIVERSI', icon: 'fa-shuffle text-emerald-400', list: stats.otherRecords.drivers.engines, unit: ['motore', 'motori'] }
+                            ]
+                        }) : ''}
+
+                        ${state.statsTab === 'drivers' ? renderRecordCard({
+                            title: 'Altri Record Pilota',
+                            subtitle: '',
+                            listLabel: 'Classifica',
+                            rows: [
+                                { id: 'o_streak', label: 'SERIE DI GP CONSECUTIVI A MURO', icon: 'fa-fire text-[#EF4444]', list: stats.otherRecords.drivers.streak, unit: ['GP', 'GP'] },
+                                { id: 'o_samegp', label: 'SPECIALISTA DI UN GP', icon: 'fa-location-dot text-amber-400', list: stats.otherRecords.drivers.sameGp },
+                                { id: 'o_weekend', label: 'WEEKEND DA DIMENTICARE', icon: 'fa-calendar-xmark text-rose-400', list: stats.otherRecords.drivers.weekend },
+                                { id: 'o_repeat', label: 'RECIDIVO (STESSO GP, ANNI DI FILA)', icon: 'fa-repeat text-purple-400', list: stats.otherRecords.drivers.repeat, unit: ['anno', 'anni'] },
+                                { id: 'o_seasons', label: 'PIÙ STAGIONI DIVERSE A MURO', icon: 'fa-calendar-days text-sky-400', list: stats.otherRecords.drivers.seasons, unit: ['stagione', 'stagioni'] },
+                                { id: 'o_gps', label: 'PIÙ GP DIVERSI A MURO', icon: 'fa-map text-emerald-400', list: stats.otherRecords.drivers.gps, unit: ['GP', 'GP'] }
+                            ]
+                        }) : ''}
+
+                        ${state.statsTab === 'drivers' ? renderChronoCard(stats.otherRecords.drivers.chrono) : ''}
+
+                        ${state.statsTab === 'constructors' ? renderRecordCard({
+                            title: 'Altri Record Scuderia',
+                            subtitle: '',
+                            listLabel: 'Classifica',
+                            rows: [
+                                { id: 'o_pair', label: 'COPPIA PIÙ DISTRUTTIVA', icon: 'fa-user-group text-[#EF4444]', list: stats.otherRecords.constructors.pair },
+                                { id: 'o_dblw', label: 'DOPPIETTA NELLO STESSO WEEKEND', icon: 'fa-clone text-amber-400', list: stats.otherRecords.constructors.doubleWeekend, unit: ['volta', 'volte'] },
+                                { id: 'o_dbls', label: 'DOPPIETTA NELLA STESSA SESSIONE', icon: 'fa-clone text-purple-400', list: stats.otherRecords.constructors.doubleSession, unit: ['volta', 'volte'] },
+                                { id: 'o_tdrv', label: 'PIÙ PILOTI DIVERSI A MURO', icon: 'fa-users text-sky-400', list: stats.otherRecords.constructors.drivers, unit: ['pilota', 'piloti'] }
+                            ]
+                        }) : ''}
+
+                        ${state.statsTab === 'gps' ? renderRecordCard({
+                            title: 'Record Gran Premi e Stagioni',
+                            subtitle: '',
+                            listLabel: 'Classifica',
+                            rows: [
+                                { id: 'o_session', label: 'SESSIONE PIÙ DISTRUTTIVA', icon: 'fa-burst text-[#EF4444]', list: stats.otherRecords.gps.session },
+                                { id: 'o_savg', label: 'STAGIONE PIÙ DISTRUTTIVA (MURI PER GP)', icon: 'fa-chart-line text-amber-400', list: stats.otherRecords.gps.seasonAvg },
+                                { id: 'o_spct', label: 'GP CON ALMENO UN MURO', icon: 'fa-percent text-sky-400', list: stats.otherRecords.gps.seasonPct },
+                                { id: 'o_cstreak', label: 'SERIE DI GP CONSECUTIVI CON UN MURO', icon: 'fa-fire text-purple-400', list: stats.otherRecords.gps.streak, unit: ['GP', 'GP'] }
                             ]
                         }) : ''}
 
