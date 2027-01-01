@@ -3219,7 +3219,9 @@
                             const list = r.list || [];
                             const leader = list[0];
                             const ties = leader ? list.filter(e => e.count === leader.count) : [];
-                            const leaderLabel = !leader ? 'Nessun episodio' : ties.map(e => `${e.name} · ${e.tag}`).join('  /  ');
+                            const leaderLabel = !leader ? 'Nessun episodio'
+                                : ties.length <= 3 ? ties.map(e => `${e.name} · ${e.tag}`).join('  /  ')
+                                : `${ties.length} a pari merito · tocca per vederli`;
                             const isOpen = state.expandedSessionKey === r.id;
                             return `
                                 <div>
@@ -3914,7 +3916,8 @@
                                         const leader = list[0];
                                         const ties = leader ? list.filter(e => e.count === leader.count) : [];
                                         const leaderLabel = !leader ? 'Nessun episodio'
-                                            : ties.map(e => e.name).join(' · ');
+                                            : ties.length <= 3 ? ties.map(e => e.name).join(' · ')
+                                            : `${ties.length} a pari merito · tocca per vederle`;
                                         const eKey = `edition_${r.id}`;
                                         const isOpen = state.expandedSessionKey === eKey;
                                         return `
