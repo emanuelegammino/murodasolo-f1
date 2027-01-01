@@ -2003,8 +2003,10 @@
                     p.sessions[cat] = (p.sessions[cat] || 0) + 1;
                     const gName = normalizeGpName(lg.gp);
                     p.gps[gName] = (p.gps[gName] || 0) + 1;
-                    if (!p.years[yr]) p.years[yr] = { count: 0, teamCode: lg.teamCode };
+                    if (!p.years[yr]) p.years[yr] = { count: 0, teamCode: lg.teamCode, byTeam: {} };
                     p.years[yr].count += 1;
+                    const tcode = lg.teamCode || 'UNK';
+                    p.years[yr].byTeam[tcode] = (p.years[yr].byTeam[tcode] || 0) + 1;
                     p.years[yr].teamCode = lg.teamCode || p.years[yr].teamCode;
                     if (lg.teamCode && !p.teams.includes(lg.teamCode)) p.teams.push(lg.teamCode);
                     const ep = { year: yr, round: lg.round, gp: gName, session: lg.session };
@@ -2109,11 +2111,17 @@
                         <div class="space-y-2">
                             ${years.length ? years.map(y => {
                                 const a = A.years[y]?.count || 0, b = B?.years[y]?.count || 0;
-                                const bar = (v, c) => `<div class="h-2.5 rounded-full bg-[#0B0E14] overflow-hidden"><div class="h-full rounded-full" style="width:${Math.round(v / maxYear * 100)}%;background-color:${c}"></div></div>`;
+                                // Barra colorata con la scuderia di quell'anno (divisa se il pilota ha cambiato squadra)
+                                const bar = (P, fallback) => {
+                                    const info = P?.years[y];
+                                    const parts = info ? Object.entries(info.byTeam || { [info.teamCode || '']: info.count }) : [];
+                                    return `<div class="h-2.5 rounded-full bg-[#0B0E14] overflow-hidden flex">${parts.map(([code, v]) =>
+                                        `<div class="h-full" style="width:${(v / maxYear) * 100}%;background-color:${code ? getTeamColor(code) : fallback}"></div>`).join('')}</div>`;
+                                };
                                 return `
                                     <div class="grid grid-cols-[3rem_1fr_auto] items-center gap-2.5">
                                         <span class="font-mono text-xs font-bold text-gray-300">${escapeHtml(y)}</span>
-                                        <div class="space-y-1">${bar(a, colA)}${B ? bar(b, colB2) : ''}</div>
+                                        <div class="space-y-1">${bar(A, colA)}${B ? bar(B, colB2) : ''}</div>
                                         <span class="font-mono text-xs font-black text-white text-right">${B ? `${a} · ${b}` : a}</span>
                                     </div>
                                 `;
