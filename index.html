@@ -697,6 +697,32 @@
         }
         let rosterFixedNow = false;
 
+        // Cambi di squadra a stagione in corso: i muri da quel GP in poi vanno alla nuova scuderia
+        const TEAM_CHANGES = {
+            '2019': [
+                { driver: 'Alexander Albon', from: 13, to: 21, teamCode: 'RBR' }, // dal GP del Belgio
+                { driver: 'Pierre Gasly', from: 13, to: 21, teamCode: 'TR' }
+            ],
+            '2020': [
+                { driver: 'George Russell', from: 16, to: 16, teamCode: 'MER' } // Sakhir
+            ]
+        };
+        function applyTeamChanges(seasons) {
+            let changed = false;
+            Object.keys(TEAM_CHANGES).forEach(yr => {
+                const s = seasons[yr];
+                if (!s || !Array.isArray(s.logs)) return;
+                s.logs.forEach(lg => {
+                    const rule = TEAM_CHANGES[yr].find(r => r.driver === lg.driverName && Number(lg.round) >= r.from && Number(lg.round) <= r.to);
+                    if (!rule || lg.teamCode === rule.teamCode) return;
+                    lg.teamCode = rule.teamCode;
+                    lg.teamName = TEAM_NAME_MAP[rule.teamCode] || rule.teamCode;
+                    changed = true;
+                });
+            });
+            return changed;
+        }
+
         const PRESET_2020_DATA = {
             label: '2020',
             status: 'completed',
@@ -1439,6 +1465,7 @@
             }
             const cloned = JSON.parse(JSON.stringify(raw));
             if (fixPresetRosters(cloned.seasons)) rosterFixedNow = true;
+            if (applyTeamChanges(cloned.seasons)) rosterFixedNow = true;
             Object.keys(cloned.seasons).forEach(yr => {
                 const s = cloned.seasons[yr];
                 if (!s.label) s.label = yr;
@@ -3073,7 +3100,38 @@
                 sprint: sortEditions(editionBuckets.sprint)
             };
 
+            // RECORD IN UNA SINGOLA STAGIONE (pilota o scuderia + anno), su tutte le stagioni
+            const seasonRecordBuckets = { drivers: {}, constructors: {} };
+            sortedKeys.forEach(yr => {
+                (state.seasons[yr]?.logs || []).filter(countsInStandings).forEach(lg => {
+                    const pts = getSessionPoints(lg.session, state.scoringMode);
+                    const cCode = (lg.teamCode || 'UNK').toUpperCase();
+                    const entries = [
+                        ['drivers', lg.driverName, lg.teamCode || ''],
+                        ['constructors', lg.teamName || TEAM_NAME_MAP[cCode] || cCode, cCode]
+                    ];
+                    entries.forEach(([type, name, badge]) => {
+                        const key = `${name}|${yr}`;
+                        const b = seasonRecordBuckets[type];
+                        if (!b[key]) b[key] = { name, badge, year: String(yr), count: 0, points: 0 };
+                        b[key].count += 1;
+                        b[key].points += pts;
+                        if (type === 'drivers') b[key].badge = lg.teamCode || b[key].badge;
+                        trackTie(b[key], lg, yr);
+                    });
+                });
+            });
+            const sortSeasonRecords = (obj) => Object.values(obj).sort((a, b) => {
+                if (b.count !== a.count) return b.count - a.count;
+                return compareTie(a, b);
+            });
+            const seasonRecords = {
+                drivers: sortSeasonRecords(seasonRecordBuckets.drivers),
+                constructors: sortSeasonRecords(seasonRecordBuckets.constructors)
+            };
+
             return {
+                seasonRecords,
                 editionRankings,
                 driverHof: sortHof(Object.values(driverHofMap)),
                 constructorHof: sortHof(Object.values(constructorHofMap)),
@@ -3795,6 +3853,62 @@
                                 </div>
                             </div>
                         ` : ''}
+
+                        ${((state.statsTab === 'drivers' || state.statsTab === 'constructors') && state.statsPeriod === 'ALL_TIME') ? (() => {
+                            const type = state.statsTab;
+                            const list = (stats.seasonRecords && stats.seasonRecords[type]) || [];
+                            const leader = list[0];
+                            const ties = leader ? list.filter(e => e.count === leader.count) : [];
+                            const leaderLabel = !leader ? 'Nessun episodio' : ties.map(e => `${e.name} ${e.year}`).join(' · ');
+                            const eKey = `season_record_${type}`;
+                            const isOpen = state.expandedSessionKey === eKey;
+                            return `
+                            <!-- RECORD IN UNA SINGOLA STAGIONE -->
+                            <div class="bg-[#131823] border border-[#232B42] rounded-3xl overflow-hidden">
+                                <div class="px-4 py-4 border-b border-[#232B42]">
+                                    <h3 class="text-sm sm:text-base font-black uppercase tracking-wide text-white">
+                                        Record in una Singola Stagione
+                                    </h3>
+                                    <p class="text-[11px] font-mono text-gray-400 mt-0.5">${type === 'drivers' ? 'Il pilota' : 'La scuderia'} con più muri in un solo campionato</p>
+                                </div>
+                                <button type="button" ${leader ? `data-action="toggle-session" data-key="${escapeHtml(eKey)}"` : ''}
+                                    class="w-full px-4 py-3.5 hover:bg-[#192033] flex items-center justify-between gap-3 text-left transition cursor-pointer">
+                                    <div class="min-w-0">
+                                        <div class="flex items-center gap-1.5 text-[11px] font-mono font-bold uppercase tracking-wider text-gray-400">
+                                            <i class="fa-solid fa-calendar-check text-amber-400"></i><span>Muri in una stagione</span>
+                                        </div>
+                                        <div class="flex items-center gap-2 mt-1">
+                                            <span class="text-sm font-extrabold text-white leading-snug">${escapeHtml(leaderLabel)}</span>
+                                            ${leader ? `<i class="fa-solid fa-chevron-down text-xs text-gray-400 transition-transform ${isOpen ? 'rotate-180' : ''}"></i>` : ''}
+                                        </div>
+                                    </div>
+                                    <span class="w-10 h-10 rounded-2xl bg-[#0B0E14] border border-[#232B42] flex items-center justify-center font-mono text-sm font-black text-white shrink-0">
+                                        ${leader ? leader.count : 0}
+                                    </span>
+                                </button>
+                                ${(isOpen && leader) ? `
+                                    <div class="px-4 pb-4 pt-2 bg-[#0B0E14]/70 border-t border-[#232B42]/50 space-y-1.5 fade-in">
+                                        <div class="text-[10px] font-mono uppercase tracking-wider text-gray-400 mb-1">
+                                            Classifica stagioni (${list.length}):
+                                        </div>
+                                        <div class="flex flex-col gap-1.5 max-h-72 overflow-y-auto pr-1">
+                                            ${list.map((entry, idx) => `
+                                                <div class="w-full px-3 py-2 rounded-xl bg-[#131823] border border-[#232B42] flex items-center justify-between text-xs">
+                                                    <div class="flex items-center gap-2.5 min-w-0">
+                                                        <span class="font-mono text-[11px] font-bold text-gray-400 w-6 shrink-0">#${idx + 1}</span>
+                                                        <span class="font-bold text-white truncate">${escapeHtml(entry.name)}</span>
+                                                        <span class="px-1.5 py-0.5 rounded bg-[#0B0E14] border border-[#232B42] font-mono text-[10px] text-gray-400 shrink-0">${escapeHtml(entry.year)}</span>
+                                                    </div>
+                                                    <span class="font-mono font-extrabold text-amber-300 shrink-0 ml-2">
+                                                        ${entry.count} ${entry.count === 1 ? 'muro' : 'muri'}${state.scoringMode === 'sixToOne' ? ` · ${entry.points} pt` : ''}
+                                                    </span>
+                                                </div>
+                                            `).join('')}
+                                        </div>
+                                    </div>
+                                ` : ''}
+                            </div>`;
+                        })() : ''}
 
                         ${state.statsTab === 'drivers' ? (() => {
                             const yrs = state.statsPeriod === 'ALL_TIME' ? sortedKeys : [state.statsPeriod];
