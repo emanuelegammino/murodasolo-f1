@@ -3399,10 +3399,12 @@
                         best = cnt[k];
                         const lastHolder = out[out.length - 1];
                         const tag = `${normalizeGpName(l.gp)} ${l.year}`;
-                        if (lastHolder && lastHolder.name === k) { lastHolder.count = best; lastHolder.tag = `da ${lastHolder.since} a ${tag}`; }
-                        else out.push({ name: k, since: tag, tag: `da ${tag}`, count: best });
+                        if (lastHolder && lastHolder.name === k) lastHolder.count = best;
+                        else out.push({ name: k, since: tag, count: best });
                     }
                 });
+                // Periodo di detenzione: dal GP del sorpasso al GP in cui viene superato (o ancora in corso)
+                out.forEach((r, i) => { r.tag = out[i + 1] ? `da ${r.since} a ${out[i + 1].since}` : `da ${r.since} · record attuale`; });
                 return out;
             };
 
