@@ -2891,6 +2891,7 @@
             const sortedKeys = getSortedSeasonKeys();
             const completedYears = sortedKeys.filter(yr => state.seasons[yr]?.status === 'completed');
 
+            const seasonStandings = { drivers: {}, constructors: {}, gps: {} };
             const driverHofMap = {};
             const constructorHofMap = {};
             const gpHofMap = {};
@@ -2961,6 +2962,9 @@
                     });
                 }
 
+                seasonStandings.drivers[yr] = Object.values(dMap).sort(compareF1Entities).map(x => ({ name: x.name, value: state.scoringMode === 'sixToOne' ? `${x.points} pt` : `${x.crashes} muri` }));
+                seasonStandings.constructors[yr] = Object.values(cMap).sort(compareF1Entities).map(x => ({ name: x.name, value: state.scoringMode === 'sixToOne' ? `${x.points} pt` : `${x.crashes} muri` }));
+                seasonStandings.gps[yr] = Object.values(gMap).sort(compareF1Entities).map(x => ({ name: x.name, value: state.scoringMode === 'sixToOne' ? `${x.points} pt` : `${x.crashes} muri` }));
                 const gWinner = Object.values(gMap).sort(compareF1Entities)[0];
                 if (gWinner) {
                     if (!gpHofMap[gWinner.name]) gpHofMap[gWinner.name] = { name: gWinner.name, titles: [] };
@@ -3294,7 +3298,81 @@
             const champRun = longestRun(champEvents);
             otherRecords.gps.streak = champRun.len ? [{ name: runTag(champRun), tag: '', count: champRun.len }] : [];
 
+            // ===== TITOLI (solo stagioni concluse) =====
+            const titleStats = {};
+            ['drivers', 'constructors', 'gps'].forEach(type => {
+                const yrs = Object.keys(seasonStandings[type]).sort((a, b) => Number(a) - Number(b));
+                const by = {};
+                const ent = (n) => (by[n] = by[n] || { name: n, titles: [], seconds: [], podiums: [], best: 99, bestYears: [] });
+                yrs.forEach(yr => {
+                    seasonStandings[type][yr].forEach((x, i) => {
+                        const e = ent(x.name);
+                        if (i === 0) e.titles.push(yr);
+                        if (i === 1) e.seconds.push(yr);
+                        if (i < 3) e.podiums.push(yr);
+                        if (i + 1 < e.best) { e.best = i + 1; e.bestYears = [yr]; } else if (i + 1 === e.best) e.bestYears.push(yr);
+                    });
+                });
+                const all = Object.values(by);
+                const champs = all.filter(e => e.titles.length);
+                const consec = (ys) => { let best = 0, cur = 0, prev = null; ys.map(Number).forEach(y => { cur = (prev !== null && y === prev + 1) ? cur + 1 : 1; prev = y; best = Math.max(best, cur); }); return best; };
+                const champTeams = (name, yr) => {
+                    const logs = (state.seasons[yr]?.logs || []).filter(l => countsInStandings(l) && l.driverName === name);
+                    const cnt = {}; logs.forEach(l => { cnt[l.teamCode] = (cnt[l.teamCode] || 0) + 1; });
+                    return Object.entries(cnt).sort((a, b) => b[1] - a[1])[0]?.[0] || null;
+                };
+                const yearsWithMuri = (name) => sortedKeys.filter(yr => (state.seasons[yr]?.logs || []).some(l => countsInStandings(l) && (type === 'drivers' ? l.driverName === name : type === 'constructors' ? (l.teamName || TEAM_NAME_MAP[(l.teamCode || '').toUpperCase()]) === name : normalizeGpName(l.gp) === name)));
+                titleStats[type] = {
+                    number: byCount(champs.map(e => ({ name: e.name, tag: e.titles.join(', '), count: e.titles.length }))),
+                    chrono: yrs.map(yr => ({ name: seasonStandings[type][yr][0]?.name || '—', tag: yr, display: seasonStandings[type][yr][0]?.value || '' })).reverse(),
+                    consecutive: byCount(champs.map(e => ({ name: e.name, tag: e.titles.join(', '), count: consec(e.titles) }))),
+                    before: byCount(champs.map(e => ({ name: e.name, tag: `1° titolo ${e.titles[0]}`, count: yearsWithMuri(e.name).filter(y => Number(y) < Number(e.titles[0])).length }))),
+                    seconds: byCount(all.filter(e => e.seconds.length).map(e => ({ name: e.name, tag: e.seconds.join(', '), count: e.seconds.length }))),
+                    podiums: byCount(all.filter(e => e.podiums.length).map(e => ({ name: e.name, tag: e.podiums.join(', '), count: e.podiums.length }))),
+                    best: all.map(e => ({ name: e.name, tag: e.bestYears.join(', '), count: e.best, display: `${e.best}°` })).sort((a, b) => (a.count - b.count) || a.name.localeCompare(b.name))
+                };
+                if (type === 'drivers') {
+                    titleStats.drivers.teams = byCount(champs.map(e => { const t = [...new Set(e.titles.map(y => champTeams(e.name, y)).filter(Boolean))]; return { name: e.name, tag: t.join(', '), count: t.length }; }));
+                    titleStats.drivers.engines = byCount(champs.map(e => { const t = [...new Set(e.titles.map(y => engineFor(y, champTeams(e.name, y))).filter(Boolean))]; return { name: e.name, tag: t.join(', '), count: t.length }; }));
+                }
+            });
+
+            // ===== TOTALI NEL PERIODO + CRONOLOGIA DEL RECORD =====
+            const totals = { drivers: {}, constructors: {} };
+            periodLogs.forEach(lg => {
+                const pts = getSessionPoints(lg.session, state.scoringMode);
+                const cCode = (lg.teamCode || 'UNK').toUpperCase();
+                [['drivers', lg.driverName], ['constructors', lg.teamName || TEAM_NAME_MAP[cCode] || cCode]].forEach(([t, n]) => {
+                    const e = totals[t][n] = totals[t][n] || { name: n, tag: '', count: 0, points: 0 };
+                    e.count += 1; e.points += pts;
+                });
+            });
+            const totalList = (t) => Object.values(totals[t]).sort((a, b) => state.scoringMode === 'sixToOne' ? (b.points - a.points) || (b.count - a.count) : (b.count - a.count) || a.name.localeCompare(b.name));
+            const recordChrono = (keyFn) => {
+                const all = [];
+                sortedKeys.forEach(yr => (state.seasons[yr]?.logs || []).filter(countsInStandings).forEach(l => all.push({ ...l, year: yr })));
+                all.sort((a, b) => chrono(a) - chrono(b));
+                const cnt = {}; let best = 0; const out = [];
+                all.forEach(l => {
+                    const k = keyFn(l); cnt[k] = (cnt[k] || 0) + 1;
+                    if (cnt[k] > best) {
+                        best = cnt[k];
+                        const lastHolder = out[out.length - 1];
+                        const tag = `${normalizeGpName(l.gp)} ${l.year}`;
+                        if (lastHolder && lastHolder.name === k) { lastHolder.count = best; lastHolder.tag = `da ${lastHolder.since} a ${tag}`; }
+                        else out.push({ name: k, since: tag, tag: `da ${tag}`, count: best });
+                    }
+                });
+                return out.reverse();
+            };
+
             return {
+                titleStats,
+                totalLists: { drivers: totalList('drivers'), constructors: totalList('constructors') },
+                recordChronos: {
+                    drivers: recordChrono(l => l.driverName),
+                    constructors: recordChrono(l => l.teamName || TEAM_NAME_MAP[(l.teamCode || '').toUpperCase()] || l.teamCode)
+                },
                 otherRecords,
                 seasonRecords,
                 pairRecords,
@@ -3390,6 +3468,197 @@
                     Array.from(card.children).forEach(ch => { if (ch !== header) ch.style.display = 'none'; });
                 }
             });
+        }
+
+        function renderStatsSections(stats) {
+            const tab = state.statsTab;
+            const six = state.scoringMode === 'sixToOne';
+            const allTime = state.statsPeriod === 'ALL_TIME';
+            const mapSimple = (arr) => (arr || []).map(x => ({ name: x.name, tag: x.badge || '', count: x.count }));
+            const mapTotals = (arr) => (arr || []).map(x => ({ name: x.name, tag: '', count: x.crashes, points: x.points }));
+            const sr = stats.seasonRecords[tab === 'gps' ? 'drivers' : tab] || {};
+            const ts = stats.titleStats[tab];
+            const muriUnit = null;
+
+            // Incidenza (solo piloti)
+            let incidence = null;
+            if (tab === 'drivers') {
+                const yrs = allTime ? getSortedSeasonKeys() : [state.statsPeriod];
+                const muriBy = {};
+                yrs.forEach(y => (state.seasons[y]?.logs || []).forEach(lg => { if (countsInStandings(lg) && lg.driverName) muriBy[lg.driverName] = (muriBy[lg.driverName] || 0) + 1; }));
+                const ready = yrs.every(y => gpStartsCache[y]);
+                incidence = ready
+                    ? Object.entries(muriBy).map(([name, muri]) => ({ name, muri, gp: getGpStarts(name, yrs) || 0 })).filter(r => r.gp > 0)
+                        .map(r => ({ name: r.name, tag: `${r.muri} ${r.muri === 1 ? 'muro' : 'muri'} in ${r.gp} GP`, count: r.muri / r.gp, display: formatIncidence(r.muri, r.gp) }))
+                        .sort((a, b) => (b.count - a.count) || a.name.localeCompare(b.name))
+                    : { message: gpStartsError ? 'Archivio dei risultati non raggiungibile in questo momento: riprova più tardi.' : 'Caricamento dei GP disputati dall\'archivio risultati…' };
+            }
+
+            const titlesSection = tab === 'gps' ? {
+                title: "GP più distruttivo dell'anno", trophy: true, items: [
+                    { id: 't_num', label: 'Per numero', list: ts.number, unit: ['titolo', 'titoli'] },
+                    { id: 't_chr', label: 'Cronologia', hint: 'Il GP più distruttivo di ogni stagione conclusa', list: ts.chrono, ordered: false },
+                    { id: 't_con', label: 'Consecutivamente', list: ts.consecutive, unit: ['anno', 'anni'] },
+                    { id: 't_2nd', label: 'Secondo posto', list: ts.seconds, unit: ['volta', 'volte'] },
+                    { id: 't_pod', label: 'Podio', list: ts.podiums, unit: ['volta', 'volte'] },
+                    { id: 't_best', label: 'Migliore posizione', list: ts.best }
+                ]
+            } : {
+                title: 'Titoli di campione del mondo', trophy: true, items: [
+                    { id: 't_num', label: 'Per numero', list: ts.number, unit: ['titolo', 'titoli'] },
+                    { id: 't_chr', label: 'Cronologia', hint: 'Il campione di ogni stagione conclusa', list: ts.chrono, ordered: false },
+                    { id: 't_con', label: 'Consecutivamente', list: ts.consecutive, unit: ['titolo', 'titoli'] },
+                    { id: 't_bef', label: 'Stagioni a muro prima del primo titolo', list: ts.before, unit: ['stagione', 'stagioni'] },
+                    ...(tab === 'drivers' ? [
+                        { id: 't_teams', label: 'Con i costruttori più diversi', list: ts.teams, unit: ['costruttore', 'costruttori'] },
+                        { id: 't_eng', label: 'Con i motori più diversi', list: ts.engines, unit: ['motore', 'motori'] }
+                    ] : []),
+                    { id: 't_2nd', label: 'Vice-campione', list: ts.seconds, unit: ['volta', 'volte'] },
+                    { id: 't_pod', label: 'Podio', list: ts.podiums, unit: ['volta', 'volte'] },
+                    { id: 't_best', label: 'Migliore posizione nel campionato', list: ts.best }
+                ]
+            };
+
+            const sessionSection = {
+                title: 'Per sessione', desc: tab === 'gps' ? 'GP e singole edizioni con più muri in ogni sessione' : 'Muri in gara, qualifiche, prove libere e sprint', items: tab === 'gps' ? [
+                    { id: 's_race', label: 'In gara', list: mapSimple(stats.sessionRankings.gps.race) },
+                    { id: 's_quali', label: 'In qualifica', list: mapSimple(stats.sessionRankings.gps.quali) },
+                    { id: 's_fp', label: 'In prova libera', list: mapSimple(stats.sessionRankings.gps.fp) },
+                    { id: 's_sprint', label: 'In sprint e qualifica sprint', list: mapSimple(stats.sessionRankings.gps.sprint) },
+                    ...(allTime ? [
+                        { id: 'e_race', label: 'In gara, in una singola edizione', list: stats.editionRankings.race.map(x => ({ name: x.gp, tag: x.year, count: x.count })) },
+                        { id: 'e_quali', label: 'In qualifica, in una singola edizione', list: stats.editionRankings.quali.map(x => ({ name: x.gp, tag: x.year, count: x.count })) },
+                        { id: 'e_fp', label: 'In prova libera, in una singola edizione', list: stats.editionRankings.fp.map(x => ({ name: x.gp, tag: x.year, count: x.count })) },
+                        { id: 'e_sprint', label: 'In sprint, in una singola edizione', list: stats.editionRankings.sprint.map(x => ({ name: x.gp, tag: x.year, count: x.count })) }
+                    ] : [])
+                ] : [
+                    { id: 's_race', label: 'In gara', list: mapSimple(stats.sessionRankings[tab].race) },
+                    { id: 's_quali', label: 'In qualifica', list: mapSimple(stats.sessionRankings[tab].quali) },
+                    { id: 's_fp', label: 'In prova libera', list: mapSimple(stats.sessionRankings[tab].fp) },
+                    { id: 's_sprint', label: 'In sprint e qualifica sprint', list: mapSimple(stats.sessionRankings[tab].sprint) },
+                    ...(allTime ? [
+                        { id: 'sr_race', label: 'In gara, in una stagione', list: sr.race },
+                        { id: 'sr_quali', label: 'In qualifica, in una stagione', list: sr.quali },
+                        { id: 'sr_fp', label: 'In prova libera, in una stagione', list: sr.fp },
+                        { id: 'sr_sprint', label: 'In sprint, in una stagione', list: sr.sprint }
+                    ] : [])
+                ]
+            };
+            const cond = stats.conditionRankings[tab];
+            const condSection = {
+                title: 'Condizioni della pista', desc: `☀️ ${cond.totalDry} muri sull'asciutto · 🌧️ ${cond.totalWet} sul bagnato`, items: [
+                    { id: 'c_wet', label: 'Sul bagnato', list: mapSimple(cond.wet) },
+                    { id: 'c_dry', label: "Sull'asciutto", list: mapSimple(cond.dry) }
+                ]
+            };
+
+            let sections;
+            if (tab === 'drivers') {
+                const o = stats.otherRecords.drivers;
+                sections = [titlesSection, {
+                    title: 'Muri', desc: 'Classifiche e curiosità sui muri dei piloti', items: [
+                        { id: 'm_num', label: 'Per numero', list: stats.totalLists.drivers },
+                        { id: 'm_chr', label: 'Cronologia', hint: 'Chi ha detenuto il record di muri nel tempo', list: stats.recordChronos.drivers, ordered: false },
+                        ...(allTime ? [{ id: 'm_season', label: 'In una stagione', list: sr.total }] : []),
+                        { id: 'm_consec', label: 'Consecutivamente', hint: 'GP di fila con almeno un muro', list: o.streak, unit: ['GP', 'GP'] },
+                        { id: 'm_weekend', label: 'In un weekend', list: o.weekend },
+                        { id: 'm_gp', label: 'Nello stesso Gran Premio', list: o.sameGp },
+                        { id: 'm_repeat', label: 'Nello stesso Gran Premio, anni di fila', list: o.repeat, unit: ['anno', 'anni'] },
+                        { id: 'm_team', label: 'Con lo stesso costruttore', list: stats.pairRecords.team },
+                        { id: 'm_engine', label: 'Con lo stesso motore', list: stats.pairRecords.engine },
+                        { id: 'm_teams', label: 'Con i costruttori più diversi', list: o.teams, unit: ['costruttore', 'costruttori'] },
+                        { id: 'm_engines', label: 'Con i motori più diversi', list: o.engines, unit: ['motore', 'motori'] },
+                        { id: 'm_seasons', label: 'In più stagioni diverse', list: o.seasons, unit: ['stagione', 'stagioni'] },
+                        { id: 'm_gps', label: 'In più Gran Premi diversi', list: o.gps, unit: ['GP', 'GP'] },
+                        Array.isArray(incidence)
+                            ? { id: 'm_inc', label: 'Per GP disputato', hint: 'Muri in rapporto ai GP disputati', list: incidence }
+                            : { id: 'm_inc', label: 'Per GP disputato', hint: 'Muri in rapporto ai GP disputati', message: incidence.message }
+                    ]
+                }, sessionSection, condSection];
+            } else if (tab === 'constructors') {
+                const o = stats.otherRecords.constructors;
+                sections = [titlesSection, {
+                    title: 'Muri', desc: 'Classifiche e curiosità sui muri delle scuderie', items: [
+                        { id: 'm_num', label: 'Per numero', list: stats.totalLists.constructors },
+                        { id: 'm_chr', label: 'Cronologia', hint: 'Chi ha detenuto il record di muri nel tempo', list: stats.recordChronos.constructors, ordered: false },
+                        ...(allTime ? [{ id: 'm_season', label: 'In una stagione', list: sr.total }] : []),
+                        { id: 'm_pair', label: 'Coppia di compagni di squadra in una stagione', list: o.pair },
+                        { id: 'm_dblw', label: 'Doppietta nello stesso weekend', list: o.doubleWeekend, unit: ['volta', 'volte'] },
+                        { id: 'm_dbls', label: 'Doppietta nella stessa sessione', list: o.doubleSession, unit: ['volta', 'volte'] },
+                        { id: 'm_drv', label: 'Con i piloti più diversi', list: o.drivers, unit: ['pilota', 'piloti'] }
+                    ]
+                }, sessionSection, condSection];
+            } else {
+                const o = stats.otherRecords.gps;
+                sections = [titlesSection, {
+                    title: 'Muri', desc: 'I Gran Premi, i circuiti e le sessioni più distruttive', items: [
+                        { id: 'm_gp', label: 'Per Gran Premio', list: mapTotals(stats.gpOverall) },
+                        { id: 'm_circ', label: 'Per circuito', list: mapTotals(stats.circuitOverall) },
+                        ...(allTime ? [{ id: 'm_ed', label: 'In una singola edizione', list: stats.editionRankings.weekend.map(x => ({ name: x.gp, tag: x.year, count: x.count })) }] : []),
+                        { id: 'm_ses', label: 'In una singola sessione', list: o.session }
+                    ]
+                }, {
+                    title: 'Stagioni', desc: 'Quanto è stata distruttiva ogni stagione', items: [
+                        { id: 'y_avg', label: 'Muri per GP', list: o.seasonAvg },
+                        { id: 'y_pct', label: 'GP con almeno un muro', list: o.seasonPct },
+                        { id: 'y_streak', label: 'GP consecutivi con almeno un muro', list: o.streak, unit: ['GP', 'GP'] }
+                    ]
+                }, sessionSection, condSection];
+            }
+
+            const valueOf = (e, it) => e.display || (it.unit ? `${e.count} ${e.count === 1 ? it.unit[0] : it.unit[1]}`
+                : `${e.count} ${e.count === 1 ? 'muro' : 'muri'}${(six && e.points != null) ? ` · ${e.points} pt` : ''}`);
+
+            return sections.map(sec => {
+                const sKey = `${tab}|sec|${sec.title}`;
+                const open = !!state.openStatCards[sKey];
+                return `
+                <div class="bg-[#131823] border border-[#232B42] rounded-3xl overflow-hidden">
+                    <button type="button" data-action="toggle-stat-card" data-key="${escapeHtml(sKey)}"
+                        class="w-full px-4 py-4 flex items-center justify-between gap-3 text-left cursor-pointer ${sec.trophy ? 'bg-gradient-to-r from-amber-500/15 to-transparent' : ''} ${open ? 'border-b border-[#232B42]' : ''}">
+                        <div class="flex items-center gap-3 min-w-0">
+                            ${sec.trophy ? '<i class="fa-solid fa-trophy text-amber-400 text-xl"></i>' : ''}
+                            <div class="min-w-0">
+                                <h3 class="text-sm sm:text-base font-black uppercase tracking-wide text-white">${escapeHtml(sec.title)}</h3>
+                                ${sec.desc ? `<p class="text-[11px] font-mono text-gray-400 mt-0.5">${escapeHtml(sec.desc)}</p>` : ''}
+                            </div>
+                        </div>
+                        <i class="fa-solid fa-chevron-down text-xs text-gray-400 transition-transform ${open ? 'rotate-180' : ''}"></i>
+                    </button>
+                    ${open ? `<div class="divide-y divide-[#232B42]/70">${sec.items.map(it => {
+                        const iKey = `${tab}|item|${sec.title}|${it.id}`;
+                        const iOpen = !!state.openStatCards[iKey];
+                        const list = it.list || [];
+                        return `
+                            <div>
+                                <button type="button" data-action="toggle-stat-card" data-key="${escapeHtml(iKey)}"
+                                    class="w-full px-4 py-3 hover:bg-[#192033] flex items-center justify-between gap-3 text-left cursor-pointer">
+                                    <div class="min-w-0">
+                                        <div class="text-sm font-bold text-sky-300">${escapeHtml(it.label)}</div>
+                                        ${it.hint ? `<div class="text-[11px] font-mono text-gray-400 mt-0.5">${escapeHtml(it.hint)}</div>` : ''}
+                                    </div>
+                                    <i class="fa-solid fa-chevron-down text-[10px] text-gray-500 transition-transform ${iOpen ? 'rotate-180' : ''}"></i>
+                                </button>
+                                ${iOpen ? `
+                                    <div class="px-4 pb-4 pt-1 bg-[#0B0E14]/70 fade-in">
+                                        ${it.message ? `<p class="text-xs text-gray-400 py-2">${escapeHtml(it.message)}</p>`
+                                        : !list.length ? '<p class="text-xs text-gray-400 py-2">Nessun episodio.</p>'
+                                        : `<div class="flex flex-col gap-1.5 max-h-80 overflow-y-auto pr-1 pt-1">
+                                            ${list.map((e, idx) => `
+                                                <div class="w-full px-3 py-2 rounded-xl bg-[#131823] border border-[#232B42] flex items-center justify-between gap-2 text-xs">
+                                                    <div class="flex items-center gap-2.5 min-w-0">
+                                                        ${it.ordered === false ? '' : `<span class="font-mono text-[11px] font-bold text-gray-400 w-6 shrink-0">${idx + 1}</span>`}
+                                                        <span class="font-bold text-white truncate">${escapeHtml(e.name)}</span>
+                                                        ${e.tag ? `<span class="px-1.5 py-0.5 rounded bg-[#0B0E14] border border-[#232B42] font-mono text-[10px] text-gray-400 truncate">${escapeHtml(e.tag)}</span>` : ''}
+                                                    </div>
+                                                    <span class="font-mono font-extrabold text-amber-300 shrink-0 ml-2">${escapeHtml(valueOf(e, it))}</span>
+                                                </div>`).join('')}
+                                        </div>`}
+                                    </div>` : ''}
+                            </div>`;
+                    }).join('')}</div>` : ''}
+                </div>`;
+            }).join('');
         }
 
         function renderChronoCard(list) {
@@ -3990,425 +4259,7 @@
                             </div>
                         </div>
 
-                        <!-- ALBO D'ORO SILENZIOSO (SOLO STAGIONI CONCLUSE) -->
-                        <div class="bg-[#131823] border border-[#232B42] rounded-3xl overflow-hidden">
-                            <div class="px-4 py-4 bg-gradient-to-r from-amber-500/15 to-transparent border-b border-[#232B42] flex items-center justify-between gap-2">
-                                <div class="flex items-center gap-3">
-                                    <i class="fa-solid fa-trophy text-amber-400 text-xl"></i>
-                                    <h3 class="text-sm sm:text-base font-black uppercase tracking-wide text-white">${hofTitle}</h3>
-                                </div>
-                                <span class="text-[10px] font-mono font-bold uppercase tracking-wider text-amber-300 text-right shrink-0">ALBO<br>D'ORO</span>
-                            </div>
-
-                            ${hofList.length === 0 ? `
-                                <div class="p-6 text-center text-xs text-gray-400">Nessun titolo assegnato.</div>
-                            ` : `
-                                <div class="divide-y divide-[#232B42]/70">
-                                    ${hofList.map((item, idx) => {
-                                        const rowKey = `${state.statsTab}_${item.name}`;
-                                        const isOpen = state.expandedHofKey === rowKey;
-                                        const medal = idx === 0 ? '🥇' : idx === 1 ? '🥈' : idx === 2 ? '🥉' : (idx + 1);
-                                        return `
-                                            <div>
-                                                <button type="button" data-action="toggle-hof" data-key="${escapeHtml(rowKey)}"
-                                                    class="w-full px-4 py-3.5 hover:bg-[#192033] flex items-center justify-between gap-3 text-left transition cursor-pointer">
-                                                    <div class="flex items-center gap-3 min-w-0">
-                                                        <span class="w-6 text-center font-mono text-xs font-bold text-gray-400 shrink-0">${medal}</span>
-                                                        <span class="text-sm font-extrabold text-white truncate">${escapeHtml(item.name)}</span>
-                                                        <i class="fa-solid fa-chevron-down text-xs text-gray-400 transition-transform shrink-0 ${isOpen ? 'rotate-180' : ''}"></i>
-                                                    </div>
-                                                    <span class="px-3 py-1 rounded-full bg-amber-500/15 border border-amber-500/40 text-amber-300 font-mono text-xs font-extrabold shrink-0">
-                                                        <i class="fa-solid fa-crown mr-1.5 text-[10px]"></i>${item.titles.length} ${item.titles.length === 1 ? 'Titolo' : 'Titoli'}
-                                                    </span>
-                                                </button>
-                                                ${isOpen ? `
-                                                    <div class="px-4 pb-4 pt-2 bg-[#0B0E14]/70 border-t border-[#232B42]/50 space-y-2 fade-in">
-                                                        <div class="text-[10px] font-mono uppercase tracking-wider text-gray-400">Stagioni Vinte:</div>
-                                                        <div class="flex flex-col gap-1.5">
-                                                            ${item.titles.map(t => `
-                                                                <div class="w-full px-3.5 py-2.5 rounded-2xl bg-[#131823] border border-amber-500/35 text-amber-200 font-mono text-xs font-bold flex items-center justify-between">
-                                                                    <span class="flex items-center gap-2">
-                                                                        <i class="fa-solid fa-trophy text-amber-400 text-[11px]"></i>
-                                                                        <span>${escapeHtml(t.year)}</span>
-                                                                    </span>
-                                                                    <span class="text-amber-300">${escapeHtml(t.value)}</span>
-                                                                </div>
-                                                            `).join('')}
-                                                        </div>
-                                                    </div>
-                                                ` : ''}
-                                            </div>
-                                        `;
-                                    }).join('')}
-                                </div>
-                            `}
-                        </div>
-
-                        <!-- RECORD NEL PERIODO PER SESSIONE -->
-                        <div class="bg-[#131823] border border-[#232B42] rounded-3xl overflow-hidden">
-                            <div class="px-4 py-4 border-b border-[#232B42]">
-                                <h3 class="text-sm sm:text-base font-black uppercase tracking-wide text-white">
-                                    Record per Sessione
-                                </h3>
-                            </div>
-                            <div class="divide-y divide-[#232B42]/70">
-                                ${sessionRows.map(r => {
-                                    const leader = r.list[0];
-                                    const sessKey = `${state.statsTab}_${r.id}`;
-                                    const isOpen = state.expandedSessionKey === sessKey;
-                                    return `
-                                        <div>
-                                            <button type="button" ${leader ? `data-action="toggle-session" data-key="${escapeHtml(sessKey)}"` : ''}
-                                                class="w-full px-4 py-3.5 hover:bg-[#192033] flex items-center justify-between gap-3 text-left transition cursor-pointer">
-                                                <div class="min-w-0">
-                                                    <div class="flex items-center gap-1.5 text-[11px] font-mono font-bold uppercase tracking-wider text-gray-400">
-                                                        <i class="fa-solid ${r.icon}"></i><span>${r.label}</span>
-                                                    </div>
-                                                    <div class="flex items-center gap-2 mt-1">
-                                                        <span class="text-sm font-extrabold text-white truncate">${leader ? escapeHtml(leader.name) : 'Nessun episodio'}</span>
-                                                        ${leader ? `<i class="fa-solid fa-chevron-down text-xs text-gray-400 transition-transform ${isOpen ? 'rotate-180' : ''}"></i>` : ''}
-                                                    </div>
-                                                </div>
-                                                <span class="w-10 h-10 rounded-2xl bg-[#0B0E14] border border-[#232B42] flex items-center justify-center font-mono text-sm font-black text-white shrink-0">
-                                                    ${leader ? leader.count : 0}
-                                                </span>
-                                            </button>
-                                            ${(isOpen && leader) ? `
-                                                <div class="px-4 pb-4 pt-2 bg-[#0B0E14]/70 border-t border-[#232B42]/50 space-y-1.5 fade-in">
-                                                    <div class="text-[10px] font-mono uppercase tracking-wider text-gray-400 mb-1">
-                                                        Classifica completa sessione (${r.list.length}):
-                                                    </div>
-                                                    <div class="flex flex-col gap-1.5 max-h-72 overflow-y-auto pr-1">
-                                                        ${r.list.map((entry, idx) => `
-                                                            <div class="w-full px-3 py-2 rounded-xl bg-[#131823] border border-[#232B42] flex items-center justify-between text-xs">
-                                                                <div class="flex items-center gap-2.5 min-w-0">
-                                                                    <span class="font-mono text-[11px] font-bold text-gray-400 w-6 shrink-0">#${idx + 1}</span>
-                                                                    <span class="font-bold text-white truncate">${escapeHtml(entry.name)}</span>
-                                                                    ${entry.badge ? `<span class="px-1.5 py-0.5 rounded bg-[#0B0E14] border border-[#232B42] font-mono text-[10px] text-gray-400 shrink-0">${escapeHtml(entry.badge)}</span>` : ''}
-                                                                </div>
-                                                                <span class="font-mono font-extrabold text-amber-300 shrink-0 ml-2">
-                                                                    ${entry.count} ${entry.count === 1 ? 'muro' : 'muri'}
-                                                                </span>
-                                                            </div>
-                                                        `).join('')}
-                                                    </div>
-                                                </div>
-                                            ` : ''}
-                                        </div>
-                                    `;
-                                }).join('')}
-                            </div>
-                        </div>
-
-                        ${(state.statsTab === 'gps' && state.statsPeriod === 'ALL_TIME') ? `
-                            <!-- RECORD PER SINGOLA EDIZIONE (GP + ANNO) -->
-                            <div class="bg-[#131823] border border-[#232B42] rounded-3xl overflow-hidden">
-                                <div class="px-4 py-4 border-b border-[#232B42]">
-                                    <h3 class="text-sm sm:text-base font-black uppercase tracking-wide text-white">
-                                        Record per Singola Edizione
-                                    </h3>
-                                    <p class="text-[11px] font-mono text-gray-400 mt-0.5">Il singolo Gran Premio (con anno) con più muri</p>
-                                </div>
-                                <div class="divide-y divide-[#232B42]/70">
-                                    ${[
-                                        { id: 'weekend', label: 'INTERO WEEKEND', icon: 'fa-calendar-days text-emerald-400' },
-                                        { id: 'race', label: 'GARA (GP)', icon: 'fa-flag-checkered text-[#EF4444]' },
-                                        { id: 'quali', label: 'QUALIFICHE (Q1-Q3)', icon: 'fa-stopwatch text-amber-400' },
-                                        { id: 'fp', label: 'PROVE LIBERE (FP1-FP3)', icon: 'fa-wrench text-sky-400' },
-                                        { id: 'sprint', label: 'SPRINT & QUALI SPRINT', icon: 'fa-bolt text-purple-400' }
-                                    ].map(r => {
-                                        const list = stats.editionRankings[r.id] || [];
-                                        const leader = list[0];
-                                        const ties = leader ? list.filter(e => e.count === leader.count) : [];
-                                        const leaderLabel = !leader ? 'Nessun episodio'
-                                            : ties.length === 1 ? leader.name
-                                            : `${ties.length} a pari merito`;
-                                        const eKey = `edition_${r.id}`;
-                                        const isOpen = state.expandedSessionKey === eKey;
-                                        return `
-                                            <div>
-                                                <button type="button" ${leader ? `data-action="toggle-session" data-key="${escapeHtml(eKey)}"` : ''}
-                                                    class="w-full px-4 py-3.5 hover:bg-[#192033] flex items-center justify-between gap-3 text-left transition cursor-pointer">
-                                                    <div class="min-w-0">
-                                                        <div class="flex items-center gap-1.5 text-[11px] font-mono font-bold uppercase tracking-wider text-gray-400">
-                                                            <i class="fa-solid ${r.icon}"></i><span>${r.label}</span>
-                                                        </div>
-                                                        <div class="flex items-center gap-2 mt-1">
-                                                            <span class="text-sm font-extrabold text-white leading-snug">${escapeHtml(leaderLabel)}</span>
-                                                            ${leader ? `<i class="fa-solid fa-chevron-down text-xs text-gray-400 transition-transform ${isOpen ? 'rotate-180' : ''}"></i>` : ''}
-                                                        </div>
-                                                    </div>
-                                                    <span class="w-10 h-10 rounded-2xl bg-[#0B0E14] border border-[#232B42] flex items-center justify-center font-mono text-sm font-black text-white shrink-0">
-                                                        ${leader ? leader.count : 0}
-                                                    </span>
-                                                </button>
-                                                ${(isOpen && leader) ? `
-                                                    <div class="px-4 pb-4 pt-2 bg-[#0B0E14]/70 border-t border-[#232B42]/50 space-y-1.5 fade-in">
-                                                        <div class="text-[10px] font-mono uppercase tracking-wider text-gray-400 mb-1">
-                                                            Classifica edizioni (${list.length}):
-                                                        </div>
-                                                        <div class="flex flex-col gap-1.5 max-h-72 overflow-y-auto pr-1">
-                                                            ${list.map((entry, idx) => `
-                                                                <div class="w-full px-3 py-2 rounded-xl bg-[#131823] border border-[#232B42] flex items-center justify-between text-xs">
-                                                                    <div class="flex items-center gap-2.5 min-w-0">
-                                                                        <span class="font-mono text-[11px] font-bold text-gray-400 w-6 shrink-0">#${idx + 1}</span>
-                                                                        <span class="font-bold text-white truncate">${escapeHtml(entry.gp)}</span>
-                                                                        <span class="px-1.5 py-0.5 rounded bg-[#0B0E14] border border-[#232B42] font-mono text-[10px] text-gray-400 shrink-0">${escapeHtml(entry.year)}</span>
-                                                                    </div>
-                                                                    <span class="font-mono font-extrabold text-amber-300 shrink-0 ml-2">
-                                                                        ${entry.count} ${entry.count === 1 ? 'muro' : 'muri'}
-                                                                    </span>
-                                                                </div>
-                                                            `).join('')}
-                                                        </div>
-                                                    </div>
-                                                ` : ''}
-                                            </div>
-                                        `;
-                                    }).join('')}
-                                </div>
-                            </div>
-                        ` : ''}
-
-                        ${((state.statsTab === 'drivers' || state.statsTab === 'constructors') && state.statsPeriod === 'ALL_TIME') ? renderRecordCard({
-                            title: 'Record in una Singola Stagione',
-                            subtitle: `${state.statsTab === 'drivers' ? 'Il pilota' : 'La scuderia'} con più muri in un solo campionato`,
-                            listLabel: 'Classifica stagioni',
-                            rows: [
-                                { id: `sr_${state.statsTab}_total`, label: 'TOTALE STAGIONE', icon: 'fa-calendar-check text-emerald-400', list: stats.seasonRecords[state.statsTab].total },
-                                { id: `sr_${state.statsTab}_race`, label: 'GARA (GP)', icon: 'fa-flag-checkered text-[#EF4444]', list: stats.seasonRecords[state.statsTab].race },
-                                { id: `sr_${state.statsTab}_quali`, label: 'QUALIFICHE (Q1-Q3)', icon: 'fa-stopwatch text-amber-400', list: stats.seasonRecords[state.statsTab].quali },
-                                { id: `sr_${state.statsTab}_fp`, label: 'PROVE LIBERE (FP1-FP3)', icon: 'fa-wrench text-sky-400', list: stats.seasonRecords[state.statsTab].fp },
-                                { id: `sr_${state.statsTab}_sprint`, label: 'SPRINT & QUALI SPRINT', icon: 'fa-bolt text-purple-400', list: stats.seasonRecords[state.statsTab].sprint }
-                            ]
-                        }) : ''}
-
-                        ${state.statsTab === 'drivers' ? renderRecordCard({
-                            title: 'Record Pilota con Scuderia e Motore',
-                            subtitle: '',
-                            listLabel: 'Classifica',
-                            rows: [
-                                { id: 'pair_team', label: 'STESSA SCUDERIA', icon: 'fa-shield-halved text-purple-400', list: stats.pairRecords.team },
-                                { id: 'pair_engine', label: 'STESSO MOTORE', icon: 'fa-gears text-amber-400', list: stats.pairRecords.engine },
-                                { id: 'o_teams', label: 'PIÙ SCUDERIE DIVERSE', icon: 'fa-shuffle text-sky-400', list: stats.otherRecords.drivers.teams, unit: ['scuderia', 'scuderie'] },
-                                { id: 'o_engines', label: 'PIÙ MOTORI DIVERSI', icon: 'fa-shuffle text-emerald-400', list: stats.otherRecords.drivers.engines, unit: ['motore', 'motori'] }
-                            ]
-                        }) : ''}
-
-                        ${state.statsTab === 'drivers' ? renderRecordCard({
-                            title: 'Altri Record Pilota',
-                            subtitle: '',
-                            listLabel: 'Classifica',
-                            rows: [
-                                { id: 'o_streak', label: 'SERIE DI GP CONSECUTIVI A MURO', icon: 'fa-fire text-[#EF4444]', list: stats.otherRecords.drivers.streak, unit: ['GP', 'GP'] },
-                                { id: 'o_samegp', label: 'SPECIALISTA DI UN GP', icon: 'fa-location-dot text-amber-400', list: stats.otherRecords.drivers.sameGp },
-                                { id: 'o_weekend', label: 'WEEKEND DA DIMENTICARE', icon: 'fa-calendar-xmark text-rose-400', list: stats.otherRecords.drivers.weekend },
-                                { id: 'o_repeat', label: 'RECIDIVO (STESSO GP, ANNI DI FILA)', icon: 'fa-repeat text-purple-400', list: stats.otherRecords.drivers.repeat, unit: ['anno', 'anni'] },
-                                { id: 'o_seasons', label: 'PIÙ STAGIONI DIVERSE A MURO', icon: 'fa-calendar-days text-sky-400', list: stats.otherRecords.drivers.seasons, unit: ['stagione', 'stagioni'] },
-                                { id: 'o_gps', label: 'PIÙ GP DIVERSI A MURO', icon: 'fa-map text-emerald-400', list: stats.otherRecords.drivers.gps, unit: ['GP', 'GP'] }
-                            ]
-                        }) : ''}
-
-                        ${state.statsTab === 'drivers' ? renderChronoCard(stats.otherRecords.drivers.chrono) : ''}
-
-                        ${state.statsTab === 'constructors' ? renderRecordCard({
-                            title: 'Altri Record Scuderia',
-                            subtitle: '',
-                            listLabel: 'Classifica',
-                            rows: [
-                                { id: 'o_pair', label: 'COPPIA PIÙ DISTRUTTIVA', icon: 'fa-user-group text-[#EF4444]', list: stats.otherRecords.constructors.pair },
-                                { id: 'o_dblw', label: 'DOPPIETTA NELLO STESSO WEEKEND', icon: 'fa-clone text-amber-400', list: stats.otherRecords.constructors.doubleWeekend, unit: ['volta', 'volte'] },
-                                { id: 'o_dbls', label: 'DOPPIETTA NELLA STESSA SESSIONE', icon: 'fa-clone text-purple-400', list: stats.otherRecords.constructors.doubleSession, unit: ['volta', 'volte'] },
-                                { id: 'o_tdrv', label: 'PIÙ PILOTI DIVERSI A MURO', icon: 'fa-users text-sky-400', list: stats.otherRecords.constructors.drivers, unit: ['pilota', 'piloti'] }
-                            ]
-                        }) : ''}
-
-                        ${state.statsTab === 'gps' ? renderRecordCard({
-                            title: 'Record Gran Premi e Stagioni',
-                            subtitle: '',
-                            listLabel: 'Classifica',
-                            rows: [
-                                { id: 'o_session', label: 'SESSIONE PIÙ DISTRUTTIVA', icon: 'fa-burst text-[#EF4444]', list: stats.otherRecords.gps.session },
-                                { id: 'o_savg', label: 'STAGIONE PIÙ DISTRUTTIVA (MURI PER GP)', icon: 'fa-chart-line text-amber-400', list: stats.otherRecords.gps.seasonAvg },
-                                { id: 'o_spct', label: 'GP CON ALMENO UN MURO', icon: 'fa-percent text-sky-400', list: stats.otherRecords.gps.seasonPct },
-                                { id: 'o_cstreak', label: 'SERIE DI GP CONSECUTIVI CON UN MURO', icon: 'fa-fire text-purple-400', list: stats.otherRecords.gps.streak, unit: ['GP', 'GP'] }
-                            ]
-                        }) : ''}
-
-                        ${state.statsTab === 'drivers' ? (() => {
-                            const yrs = state.statsPeriod === 'ALL_TIME' ? sortedKeys : [state.statsPeriod];
-                            const muriBy = {};
-                            yrs.forEach(y => (state.seasons[y]?.logs || []).forEach(lg => { if (countsInStandings(lg) && lg.driverName) muriBy[lg.driverName] = (muriBy[lg.driverName] || 0) + 1; }));
-                            const ready = yrs.every(y => gpStartsCache[y]);
-                            const rows = ready ? Object.entries(muriBy)
-                                .map(([name, muri]) => ({ name, muri, gp: getGpStarts(name, yrs) || 0 }))
-                                .filter(r => r.gp > 0)
-                                .map(r => ({ ...r, rate: r.muri / r.gp }))
-                                .sort((a, b) => (b.rate - a.rate) || (b.muri - a.muri) || a.name.localeCompare(b.name)) : [];
-                            const isOpen = state.expandedSessionKey === 'incidence';
-                            const leader = rows[0];
-                            return `
-                                <div class="bg-[#131823] border border-[#232B42] rounded-3xl overflow-hidden">
-                                    <div class="px-4 py-4 border-b border-[#232B42]">
-                                        <h3 class="text-sm sm:text-base font-black uppercase tracking-wide text-white">Incidenza Muri per GP</h3>
-                                        <p class="text-[11px] font-mono text-gray-400 mt-0.5">Muri in rapporto ai GP disputati</p>
-                                    </div>
-                                    ${!ready ? `
-                                        <div class="px-4 py-4 text-xs text-gray-400">${gpStartsError
-                                            ? 'Archivio dei risultati non raggiungibile in questo momento: riprova più tardi.'
-                                            : 'Caricamento dei GP disputati dall\'archivio risultati… (serve la connessione)'}</div>
-                                    ` : !leader ? `
-                                        <div class="px-4 py-4 text-xs text-gray-400">Nessun pilota con GP disputati in questo periodo.</div>
-                                    ` : `
-                                        <button type="button" data-action="toggle-session" data-key="incidence"
-                                            class="w-full px-4 py-3.5 hover:bg-[#192033] flex items-center justify-between gap-3 text-left cursor-pointer">
-                                            <div class="min-w-0">
-                                                <div class="text-[11px] font-mono font-bold uppercase tracking-wider text-gray-400"><i class="fa-solid fa-percent text-rose-400 mr-1"></i>Più frequente a muro</div>
-                                                <div class="flex items-center gap-2 mt-1">
-                                                    <span class="text-sm font-extrabold text-white truncate">${escapeHtml(leader.name)}</span>
-                                                    <i class="fa-solid fa-chevron-down text-xs text-gray-400 transition-transform ${isOpen ? 'rotate-180' : ''}"></i>
-                                                </div>
-                                                <div class="text-[11px] font-mono text-gray-400 mt-0.5">${leader.muri} ${leader.muri === 1 ? 'muro' : 'muri'} in ${leader.gp} GP</div>
-                                            </div>
-                                            <span class="px-2.5 h-10 rounded-2xl bg-[#0B0E14] border border-[#232B42] flex items-center justify-center font-mono text-sm font-black text-white shrink-0">${escapeHtml(formatIncidence(leader.muri, leader.gp))}</span>
-                                        </button>
-                                        ${isOpen ? `
-                                            <div class="px-4 pb-4 pt-2 bg-[#0B0E14]/70 border-t border-[#232B42]/50 fade-in">
-                                                <div class="flex flex-col gap-1.5 max-h-80 overflow-y-auto pr-1">
-                                                    ${rows.map((r, i) => `
-                                                        <div class="w-full px-3 py-2 rounded-xl bg-[#131823] border border-[#232B42] flex items-center justify-between gap-2 text-xs">
-                                                            <div class="flex items-center gap-2.5 min-w-0">
-                                                                <span class="font-mono text-[11px] font-bold text-gray-400 w-6 shrink-0">#${i + 1}</span>
-                                                                <span class="font-bold text-white truncate">${escapeHtml(r.name)}</span>
-                                                            </div>
-                                                            <div class="text-right shrink-0">
-                                                                <div class="font-mono font-extrabold text-rose-300">${escapeHtml(formatIncidence(r.muri, r.gp))}</div>
-                                                                <div class="font-mono text-[10px] text-gray-500">${r.muri} muri · ${r.gp} GP</div>
-                                                            </div>
-                                                        </div>
-                                                    `).join('')}
-                                                </div>
-                                            </div>
-                                        ` : ''}
-                                    `}
-                                </div>
-                            `;
-                        })() : ''}
-
-                        <!-- CONDIZIONI PISTA (ASCIUTTO VS BAGNATO / RE DEL BAGNATO) -->
-                        <div class="bg-[#131823] border border-[#232B42] rounded-3xl overflow-hidden">
-                            <div class="px-4 py-4 border-b border-[#232B42] flex items-center justify-between gap-2">
-                                <h3 class="text-sm sm:text-base font-black uppercase tracking-wide text-white">
-                                    Record per Condizioni della Pista
-                                </h3>
-                                <div class="flex items-center gap-1.5 shrink-0 font-mono text-[11px] font-bold">
-                                    <span class="px-2 py-0.5 rounded-lg bg-amber-500/15 border border-amber-500/35 text-amber-300">☀️ ${condStats.totalDry}</span>
-                                    <span class="px-2 py-0.5 rounded-lg bg-sky-500/15 border border-sky-500/35 text-sky-300">🌧️ ${condStats.totalWet}</span>
-                                </div>
-                            </div>
-                            <div class="divide-y divide-[#232B42]/70">
-                                ${condRows.map(cr => {
-                                    const leader = cr.list[0];
-                                    const cKey = `${state.statsTab}_${cr.id}`;
-                                    const isOpen = state.expandedConditionKey === cKey;
-                                    return `
-                                        <div>
-                                            <button type="button" ${leader ? `data-action="toggle-condition" data-key="${escapeHtml(cKey)}"` : ''}
-                                                class="w-full px-4 py-3.5 hover:bg-[#192033] flex items-center justify-between gap-3 text-left transition cursor-pointer">
-                                                <div class="min-w-0">
-                                                    <div class="text-[11px] font-mono font-bold uppercase tracking-wider text-gray-400">
-                                                        ${cr.label}
-                                                    </div>
-                                                    <div class="flex items-center gap-2 mt-1">
-                                                        <span class="text-sm font-extrabold text-white truncate">${leader ? escapeHtml(leader.name) : 'Nessun episodio registrato'}</span>
-                                                        ${leader ? `<i class="fa-solid fa-chevron-down text-xs text-gray-400 transition-transform ${isOpen ? 'rotate-180' : ''}"></i>` : ''}
-                                                    </div>
-                                                </div>
-                                                <span class="w-10 h-10 rounded-2xl bg-[#0B0E14] border border-[#232B42] flex items-center justify-center font-mono text-sm font-black text-white shrink-0">
-                                                    ${leader ? leader.count : 0}
-                                                </span>
-                                            </button>
-                                            ${(isOpen && leader) ? `
-                                                <div class="px-4 pb-4 pt-2 bg-[#0B0E14]/70 border-t border-[#232B42]/50 space-y-1.5 fade-in">
-                                                    <div class="text-[10px] font-mono uppercase tracking-wider text-gray-400 mb-1">
-                                                        Classifica completa (${cr.list.length}):
-                                                    </div>
-                                                    <div class="flex flex-col gap-1.5 max-h-72 overflow-y-auto pr-1">
-                                                        ${cr.list.map((entry, idx) => `
-                                                            <div class="w-full px-3 py-2 rounded-xl bg-[#131823] border border-[#232B42] flex items-center justify-between text-xs">
-                                                                <div class="flex items-center gap-2.5 min-w-0">
-                                                                    <span class="font-mono text-[11px] font-bold text-gray-400 w-6 shrink-0">#${idx + 1}</span>
-                                                                    <span class="font-bold text-white truncate">${escapeHtml(entry.name)}</span>
-                                                                    ${entry.badge ? `<span class="px-1.5 py-0.5 rounded bg-[#0B0E14] border border-[#232B42] font-mono text-[10px] text-gray-400 shrink-0">${escapeHtml(entry.badge)}</span>` : ''}
-                                                                </div>
-                                                                <span class="font-mono font-extrabold ${cr.id === 'wet' ? 'text-sky-300' : 'text-amber-300'} shrink-0 ml-2">
-                                                                    ${entry.count} ${entry.count === 1 ? 'muro' : 'muri'}
-                                                                </span>
-                                                            </div>
-                                                        `).join('')}
-                                                    </div>
-                                                </div>
-                                            ` : ''}
-                                        </div>
-                                    `;
-                                }).join('')}
-                            </div>
-                        </div>
-
-                        ${state.statsTab === 'gps' ? `
-                            <!-- CLASSIFICA GRAN PREMI -->
-                            <div class="bg-[#131823] border border-[#232B42] rounded-3xl overflow-hidden">
-                                <div class="px-4 py-4 border-b border-[#232B42] flex items-center justify-between">
-                                    <h3 class="text-sm sm:text-base font-black uppercase tracking-wide text-white">Gran Premi più Distruttivi</h3>
-                                    <span class="text-[11px] font-mono text-gray-400 uppercase">${state.scoringMode === 'sixToOne' ? 'Punti' : 'Muri'}</span>
-                                </div>
-                                <div class="divide-y divide-[#232B42]/70">
-                                    ${stats.gpOverall.map((g, idx) => {
-                                        const isZero = g.crashes === 0;
-                                        const medal = isZero ? (idx + 1) : idx === 0 ? '🥇' : idx === 1 ? '🥈' : idx === 2 ? '🥉' : (idx + 1);
-                                        return `
-                                            <div class="px-4 py-3 flex items-center justify-between gap-3">
-                                                <div class="flex items-center gap-3 min-w-0">
-                                                    <span class="w-6 text-center font-mono text-xs font-bold text-gray-400 shrink-0">${medal}</span>
-                                                    <span class="text-sm font-bold ${isZero ? 'text-gray-500' : 'text-white'} truncate">${escapeHtml(g.name)}</span>
-                                                </div>
-                                                <span class="font-mono text-sm font-black ${isZero ? 'text-gray-500' : 'text-amber-300'} shrink-0">
-                                                    ${state.scoringMode === 'sixToOne' ? `${g.points} pt` : g.crashes}
-                                                </span>
-                                            </div>
-                                        `;
-                                    }).join('')}
-                                </div>
-                            </div>
-
-                            <!-- CLASSIFICA CIRCUITI -->
-                            <div class="bg-[#131823] border border-[#232B42] rounded-3xl overflow-hidden">
-                                <div class="px-4 py-4 border-b border-[#232B42] flex items-center justify-between">
-                                    <div class="flex items-center gap-2">
-                                        <i class="fa-solid fa-road text-sky-400"></i>
-                                        <h3 class="text-sm sm:text-base font-black uppercase tracking-wide text-white">Circuiti più Distruttivi</h3>
-                                    </div>
-                                    <span class="text-[11px] font-mono text-gray-400 uppercase">${state.scoringMode === 'sixToOne' ? 'Punti' : 'Muri'}</span>
-                                </div>
-                                <div class="divide-y divide-[#232B42]/70">
-                                    ${stats.circuitOverall.map((c, idx) => {
-                                        const isZero = c.crashes === 0;
-                                        const medal = isZero ? (idx + 1) : idx === 0 ? '🥇' : idx === 1 ? '🥈' : idx === 2 ? '🥉' : (idx + 1);
-                                        return `
-                                            <div class="px-4 py-3 flex items-center justify-between gap-3">
-                                                <div class="flex items-center gap-3 min-w-0">
-                                                    <span class="w-6 text-center font-mono text-xs font-bold text-gray-400 shrink-0">${medal}</span>
-                                                    <span class="text-sm font-bold ${isZero ? 'text-gray-500' : 'text-white'} leading-snug">${escapeHtml(c.name)}</span>
-                                                </div>
-                                                <span class="font-mono text-sm font-black ${isZero ? 'text-gray-500' : 'text-sky-300'} shrink-0">
-                                                    ${state.scoringMode === 'sixToOne' ? `${c.points} pt` : c.crashes}
-                                                </span>
-                                            </div>
-                                        `;
-                                    }).join('')}
-                                </div>
-                            </div>
-                        ` : ''}
+                        ${renderStatsSections(stats)}
                     </div>
                 `;
             } else {
@@ -5413,7 +5264,6 @@
 
             html += `</div>`;
             root.innerHTML = html;
-            if (state.activeView === 'STATS') applyStatCardCollapse(root);
             if (state.mode === 'sbinnala') applySpinWording(root);
             root.querySelectorAll('[data-scroll-key]').forEach(el => {
                 const k = el.getAttribute('data-scroll-key');
