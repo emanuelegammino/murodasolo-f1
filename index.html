@@ -3750,6 +3750,7 @@
                         { id: 'm_last', label: 'Ultimo muro', list: o.last, ordered: false },
                         ...(allTime ? [{ id: 'm_season', label: 'In una stagione', list: sr.total }] : []),
                         ...(allTime ? [{ id: 'm_season_nt', label: 'In una stagione senza vincere il titolo', list: (sr.total || []).filter(e => !(stats.titleStats.drivers.chrono || []).some(c => c.name === e.name && String(c.display) === String(e.tag))) }] : []),
+                        { id: 'm_pdiv', label: 'Piloti diversi in una stagione', list: stats.otherRecords.gps.driversPerSeason },
                         { id: 'm_consec', label: 'Consecutivamente', list: o.streak, unit: ['GP', 'GP'] },
                         { id: 'm_consec_start', label: 'Consecutivamente a inizio stagione', list: o.streakStart },
                         { id: 'm_gap', label: 'Intervallo tra due muri', list: o.gap },
@@ -3803,8 +3804,7 @@
                     title: 'Per stagione', icon: 'fa-calendar-days text-emerald-400', items: [
                         { id: 'y_avg', label: 'Muri per GP', list: o.seasonAvg },
                         { id: 'y_pct', label: 'GP con almeno un muro', list: o.seasonPct },
-                        { id: 'y_streak', label: 'GP consecutivi con almeno un muro', list: o.streak, unit: ['GP', 'GP'] },
-                        { id: 'y_drivers', label: 'Piloti diversi in una stagione', list: o.driversPerSeason }
+                        { id: 'y_streak', label: 'GP consecutivi con almeno un muro', list: o.streak, unit: ['GP', 'GP'] }
                     ]
                 }, sessionSection, condSection];
             }
