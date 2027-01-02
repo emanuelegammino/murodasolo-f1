@@ -3867,13 +3867,20 @@
             let incidence = null;
             if (tab === 'drivers') {
                 const yrs = allTime ? getSortedSeasonKeys() : [state.statsPeriod];
-                const muriBy = {};
-                yrs.forEach(y => (state.seasons[y]?.logs || []).forEach(lg => { if (countsInStandings(lg) && lg.driverName) muriBy[lg.driverName] = (muriBy[lg.driverName] || 0) + 1; }));
+                // Muri di tutte le sessioni, solo in gara e solo in qualifica, divisi per i GP disputati
+                const muriBy = { all: {}, race: {}, quali: {} };
+                yrs.forEach(y => (state.seasons[y]?.logs || []).forEach(lg => {
+                    if (!countsInStandings(lg) || !lg.driverName) return;
+                    const cat = getSessionCategory(lg.session);
+                    muriBy.all[lg.driverName] = (muriBy.all[lg.driverName] || 0) + 1;
+                    if (cat === 'race' || cat === 'quali') muriBy[cat][lg.driverName] = (muriBy[cat][lg.driverName] || 0) + 1;
+                }));
                 const ready = yrs.every(y => gpStartsCache[y]);
+                const incOf = (map) => Object.entries(map).map(([name, muri]) => ({ name, muri, gp: getGpStarts(name, yrs) || 0 })).filter(r => r.gp > 0)
+                    .map(r => ({ name: r.name, tag: `${r.muri} ${r.muri === 1 ? 'muro' : 'muri'} in ${r.gp} GP`, count: r.muri / r.gp, display: formatIncidence(r.muri, r.gp) }))
+                    .sort((a, b) => (b.count - a.count) || a.name.localeCompare(b.name));
                 incidence = ready
-                    ? Object.entries(muriBy).map(([name, muri]) => ({ name, muri, gp: getGpStarts(name, yrs) || 0 })).filter(r => r.gp > 0)
-                        .map(r => ({ name: r.name, tag: `${r.muri} ${r.muri === 1 ? 'muro' : 'muri'} in ${r.gp} GP`, count: r.muri / r.gp, display: formatIncidence(r.muri, r.gp) }))
-                        .sort((a, b) => (b.count - a.count) || a.name.localeCompare(b.name))
+                    ? { all: incOf(muriBy.all), race: incOf(muriBy.race), quali: incOf(muriBy.quali) }
                     : { message: gpStartsError ? 'Archivio dei risultati non raggiungibile in questo momento: riprova più tardi.' : 'Caricamento dei GP disputati dall\'archivio risultati…' };
             }
 
@@ -3982,9 +3989,13 @@
                         { id: 'm_yrow', label: 'Stagioni consecutive', list: o.yearsRow },
                         { id: 'm_circ', label: 'Nello stesso circuito', list: o.sameCircuit },
                         { id: 'm_circs', label: 'In più circuiti diversi', list: o.circuits },
-                        Array.isArray(incidence)
-                            ? { id: 'm_inc', label: 'Per GP disputato', list: incidence }
-                            : { id: 'm_inc', label: 'Per GP disputato', message: incidence.message }
+                        ...(incidence.message
+                            ? [{ id: 'm_inc', label: 'Per GP disputato', message: incidence.message },
+                               { id: 'm_inc_race', label: 'In gara, per GP disputato', message: incidence.message },
+                               { id: 'm_inc_quali', label: 'In qualifica, per GP disputato', message: incidence.message }]
+                            : [{ id: 'm_inc', label: 'Per GP disputato', list: incidence.all },
+                               { id: 'm_inc_race', label: 'In gara, per GP disputato', list: incidence.race },
+                               { id: 'm_inc_quali', label: 'In qualifica, per GP disputato', list: incidence.quali }])
                     ]
                 }, sessionSection, condSection];
             } else if (tab === 'constructors') {
