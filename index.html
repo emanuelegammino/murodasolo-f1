@@ -3526,6 +3526,35 @@
             const driverPresent = d => getStartRounds(d, lastYear).length > 0 || (state.seasons[lastYear]?.drivers || []).some(x => normName(x.name) === normName(d));
             otherRecords.drivers.cleanRun = cleanRuns(Object.keys(drvLast), d => periodLogs.filter(l => l.driverName === d), getStartRounds, d => drvLast[d], driverPresent);
             oc.cleanRun = cleanRuns(teams, t => periodLogs.filter(l => teamNameOf(l) === t), getTeamRounds, t => tm[t].last, t => teamInSeason(t, lastYear));
+            // Stessa serie, ma contando solo i muri di una sessione (gara, qualifica, prove libere, sprint)
+            const lastOfList = (arr) => arr.reduce((m, l) => (!m || chrono(l) > chrono(m)) ? l : m, null);
+            // Per la sprint contano solo i weekend con la sprint
+            const SPRINT_GPS = {
+                '2021': ['Gran Bretagna', 'Italia', 'Brasile'],
+                '2022': ['Imola', 'Austria', 'Brasile'],
+                '2023': ['Azerbaijan', 'Austria', 'Belgio', 'Qatar', 'Stati Uniti', 'Brasile'],
+                '2024': ['Cina', 'Miami', 'Austria', 'Stati Uniti', 'Brasile', 'Qatar'],
+                '2025': ['Cina', 'Miami', 'Belgio', 'Stati Uniti', 'Brasile', 'Qatar'],
+                '2026': ['Cina', 'Miami', 'Canada', 'Gran Bretagna', 'Olanda', 'Singapore']
+            };
+            const sprintOnly = (roundsOf) => (n, y) => {
+                const gps = SPRINT_GPS[String(y)];
+                if (!gps) return roundsOf(n, y);
+                const names = gpStartsCache[y]?.raceNames || {};
+                return roundsOf(n, y).filter(r => gps.includes(normalizeGpName(names[r] || '')));
+            };
+            otherRecords.drivers.cleanRunCat = {}; oc.cleanRunCat = {};
+            ['race', 'quali', 'fp', 'sprint'].forEach(cat => {
+                const catLogs = periodLogs.filter(l => getSessionCategory(l.session) === cat);
+                const dNames = [...new Set(catLogs.map(l => l.driverName))];
+                const tNames = [...new Set(catLogs.map(l => teamNameOf(l)))];
+                const dRounds = cat === 'sprint' ? sprintOnly(getStartRounds) : getStartRounds;
+                const tRounds = cat === 'sprint' ? sprintOnly(getTeamRounds) : getTeamRounds;
+                otherRecords.drivers.cleanRunCat[cat] = cleanRuns(dNames, d => catLogs.filter(l => l.driverName === d), dRounds,
+                    d => lastOfList(catLogs.filter(l => l.driverName === d)), driverPresent);
+                oc.cleanRunCat[cat] = cleanRuns(tNames, t => catLogs.filter(l => teamNameOf(l) === t), tRounds,
+                    t => lastOfList(catLogs.filter(l => teamNameOf(l) === t)), t => teamInSeason(t, lastYear));
+            });
             otherRecords.gps.cleanRun = archiveReady ? byCount(Object.keys(gpYears).flatMap(g => {
                 const ys = [...gpYears[g]].map(Number).sort((a, b) => a - b);
                 let best = { count: 0, tag: '' };
@@ -3928,6 +3957,8 @@
                         { id: 'm_last', label: 'Ultimo muro', list: o.last, ordered: false },
                         { id: 'm_since', label: "GP disputati dall'ultimo muro", ...(o.since ? { list: o.since } : noArchive) },
                         { id: 'm_clean', label: 'Serie più lunga di GP disputati senza muri', ...(o.cleanRun ? { list: o.cleanRun } : noArchive) },
+                        ...[['race', 'in gara'], ['quali', 'in qualifica'], ['fp', 'in prova libera'], ['sprint', 'in sprint']].map(([cat, lbl]) =>
+                            ({ id: `m_clean_${cat}`, label: `Serie più lunga di GP disputati senza muri ${lbl}`, ...(o.cleanRunCat && o.cleanRunCat[cat] ? { list: o.cleanRunCat[cat] } : noArchive) })),
                         ...(allTime ? [{ id: 'm_season', label: 'In una stagione', list: sr.total }] : []),
                         ...(allTime ? [{ id: 'm_season_nt', label: 'In una stagione senza vincere il titolo', list: (sr.total || []).filter(e => !(stats.titleStats.drivers.chrono || []).some(c => c.name === e.name && String(c.display) === String(e.tag))) }] : []),
                         { id: 'm_pdiv', label: 'Piloti diversi in una stagione', list: stats.otherRecords.gps.driversPerSeason },
@@ -3967,6 +3998,8 @@
                         { id: 'm_last', label: 'Ultimo muro', list: o.last, ordered: false },
                         { id: 'm_since', label: "GP disputati dall'ultimo muro", ...(o.since ? { list: o.since } : noArchive) },
                         { id: 'm_clean', label: 'Serie più lunga di GP disputati senza muri', ...(o.cleanRun ? { list: o.cleanRun } : noArchive) },
+                        ...[['race', 'in gara'], ['quali', 'in qualifica'], ['fp', 'in prova libera'], ['sprint', 'in sprint']].map(([cat, lbl]) =>
+                            ({ id: `m_clean_${cat}`, label: `Serie più lunga di GP disputati senza muri ${lbl}`, ...(o.cleanRunCat && o.cleanRunCat[cat] ? { list: o.cleanRunCat[cat] } : noArchive) })),
                         ...(allTime ? [{ id: 'm_season', label: 'In una stagione', list: sr.total }] : []),
                         ...(allTime ? [{ id: 'm_season_nt', label: 'In una stagione senza vincere il titolo', list: (sr.total || []).filter(e => !(stats.titleStats.constructors.chrono || []).some(c => c.name === e.name && String(c.display) === String(e.tag))) }] : []),
                         { id: 'm_pdiv', label: 'Piloti diversi in una stagione', list: o.driversPerSeason },
