@@ -2160,7 +2160,7 @@
                 ['Muri totali', A.total, B?.total, true],
                 ['Punti (6-5-4-3-2-1)', A.points, B?.points, true],
                 ['Titoli Murodasolo', A.titles.length, B?.titles.length, true],
-                ['GP disputati', A.gpStarts ?? '…', B ? (B.gpStarts ?? '…') : null, false],
+                ['Weekend disputati', A.gpStarts ?? '…', B ? (B.gpStarts ?? '…') : null, false],
                 ['Incidenza muri', formatIncidence(A.total, A.gpStarts), B ? formatIncidence(B.total, B.gpStarts) : null, false, A.rate ?? undefined, B?.rate ?? undefined],
                 ['Muri sul bagnato', `${A.wet} (${A.wetPct}%)`, B ? `${B.wet} (${B.wetPct}%)` : null, false, A.wet, B?.wet],
                 ['Stagione record', A.bestYear ? `${A.bestYear.year} · ${A.bestYear.count}` : '—', B ? (B.bestYear ? `${B.bestYear.year} · ${B.bestYear.count}` : '—') : null, false]
@@ -2198,7 +2198,7 @@
                         </div>
                     ` : ''}
 
-                    ${(A.gpStarts == null) ? `<p class="text-[11px] text-gray-500 -mb-2">GP disputati: caricamento dall'archivio risultati in corso (serve la connessione)…</p>` : ''}
+                    ${(A.gpStarts == null) ? `<p class="text-[11px] text-gray-500 -mb-2">Weekend disputati: caricamento dall'archivio risultati in corso (serve la connessione)…</p>` : ''}
                     <div class="rounded-2xl border border-[#232B42] overflow-hidden divide-y divide-[#232B42]/70">
                         ${statRows.map(([label, va, vb, numeric, ca, cb]) => {
                             const na = numeric ? va : ca, nb = numeric ? vb : cb;
@@ -3382,7 +3382,7 @@
             otherRecords.drivers.sameGp = byCount(Object.values(drvGp));
             otherRecords.drivers.weekend = byCount(Object.values(drvWeekend));
             otherRecords.drivers.seasons = byCount(Object.keys(drvYears).map(d => ({ name: d, tag: [...drvYears[d]].sort().join(', '), count: drvYears[d].size })));
-            otherRecords.drivers.gps = byCount(Object.keys(drvGps).map(d => ({ name: d, tag: `${drvGps[d].size} GP`, count: drvGps[d].size })));
+            otherRecords.drivers.gps = byCount(Object.keys(drvGps).map(d => ({ name: d, tag: '', count: drvGps[d].size })));
             otherRecords.drivers.teams = byCount(Object.keys(drvTeams).map(d => ({ name: d, tag: [...drvTeams[d]].join(', '), count: drvTeams[d].size })));
             otherRecords.drivers.engines = byCount(Object.keys(drvEngines).map(d => ({ name: d, tag: [...drvEngines[d]].join(', '), count: drvEngines[d].size })));
             const repeatOf = (arr) => byCount(arr.map(x => {
@@ -3515,7 +3515,7 @@
                 const ys = periodYearsAsc.filter(y => roundsOf(n, y).length);
                 const y = ys[ys.length - 1];
                 const gpName = y ? normalizeGpName(gpStartsCache[y].raceNames[Math.max(...roundsOf(n, y))]) : '';
-                return { name: n, tag: `${normalizeGpName(lg.gp)} ${lg.year} → ${openEnd(present, `${gpName} ${y} (ultimo GP)`)}`, count: getGpSince(lg, periodYearsAsc, yr => roundsOf(n, yr)) };
+                return { name: n, tag: `${normalizeGpName(lg.gp)} ${lg.year} → ${openEnd(present, `${gpName} ${y} (ultimo weekend)`)}`, count: getGpSince(lg, periodYearsAsc, yr => roundsOf(n, yr)) };
             };
             const cleanRuns = (names, logsOf, roundsOf, lastOf, presentIn) => archiveReady
                 ? byCount(names.flatMap(n => [
@@ -3598,9 +3598,9 @@
                 const gpsDone = done || yearGpWith[yr].size;
                 return { yr, muri: yearMuri[yr], gpsDone, withMuro: yearGpWith[yr].size };
             });
-            otherRecords.gps.seasonAvg = yearRows.map(r => ({ name: `Stagione ${r.yr}`, tag: `${r.muri} muri in ${r.gpsDone} GP`, count: Math.round((r.muri / r.gpsDone) * 100) / 100, display: (r.muri / r.gpsDone).toFixed(2).replace('.', ',') }))
+            otherRecords.gps.seasonAvg = yearRows.map(r => ({ name: `Stagione ${r.yr}`, tag: `${r.muri} muri in ${r.gpsDone} weekend`, count: Math.round((r.muri / r.gpsDone) * 100) / 100, display: (r.muri / r.gpsDone).toFixed(2).replace('.', ',') }))
                 .sort((a, b) => b.count - a.count);
-            otherRecords.gps.seasonPct = yearRows.map(r => ({ name: `Stagione ${r.yr}`, tag: `${r.withMuro} GP su ${r.gpsDone}`, count: Math.round((r.withMuro / r.gpsDone) * 1000) / 10, display: `${Math.round((r.withMuro / r.gpsDone) * 100)}%` }))
+            otherRecords.gps.seasonPct = yearRows.map(r => ({ name: `Stagione ${r.yr}`, tag: `${r.withMuro} weekend su ${r.gpsDone}`, count: Math.round((r.withMuro / r.gpsDone) * 1000) / 10, display: `${Math.round((r.withMuro / r.gpsDone) * 100)}%` }))
                 .sort((a, b) => b.count - a.count);
             // Tutte le serie di GP consecutivi con almeno un muro (da 2 GP in su), dalla più lunga
             const allRuns = [];
@@ -3877,11 +3877,11 @@
                 }));
                 const ready = yrs.every(y => gpStartsCache[y]);
                 const incOf = (map) => Object.entries(map).map(([name, muri]) => ({ name, muri, gp: getGpStarts(name, yrs) || 0 })).filter(r => r.gp > 0)
-                    .map(r => ({ name: r.name, tag: `${r.muri} ${r.muri === 1 ? 'muro' : 'muri'} in ${r.gp} GP`, count: r.muri / r.gp, display: formatIncidence(r.muri, r.gp) }))
+                    .map(r => ({ name: r.name, tag: `${r.muri} ${r.muri === 1 ? 'muro' : 'muri'} in ${r.gp} weekend`, count: r.muri / r.gp, display: formatIncidence(r.muri, r.gp) }))
                     .sort((a, b) => (b.count - a.count) || a.name.localeCompare(b.name));
                 incidence = ready
                     ? { all: incOf(muriBy.all), race: incOf(muriBy.race), quali: incOf(muriBy.quali) }
-                    : { message: gpStartsError ? 'Archivio dei risultati non raggiungibile in questo momento: riprova più tardi.' : 'Caricamento dei GP disputati dall\'archivio risultati…' };
+                    : { message: gpStartsError ? 'Archivio dei risultati non raggiungibile in questo momento: riprova più tardi.' : 'Caricamento dei weekend disputati dall\'archivio risultati…' };
             }
 
             const titlesSection = tab === 'gps' ? {
@@ -3951,7 +3951,7 @@
                 ]
             };
 
-            const noArchive = { message: gpStartsError ? 'Archivio dei risultati non raggiungibile in questo momento: riprova più tardi.' : 'Caricamento dei GP disputati dall\'archivio risultati…' };
+            const noArchive = { message: gpStartsError ? 'Archivio dei risultati non raggiungibile in questo momento: riprova più tardi.' : 'Caricamento dei weekend disputati dall\'archivio risultati…' };
             let sections;
             if (tab === 'drivers') {
                 const o = stats.otherRecords.drivers;
@@ -3960,12 +3960,12 @@
                         { id: 'm_num', label: 'Per numero', list: stats.totalLists.drivers },
                         { id: 'm_chr', label: 'Cronologia', list: stats.allMuriChrono.drivers, ordered: false },
                         { id: 'm_rchr', label: 'Cronologia del record', list: stats.recordChronos.drivers, ordered: false },
-                        { id: 'm_rdur', label: 'GP da detentore del record', list: stats.recordChronos.durationDrivers },
+                        { id: 'm_rdur', label: 'Weekend da detentore del record', list: stats.recordChronos.durationDrivers },
                         { id: 'm_last', label: 'Ultimo muro', list: o.last, ordered: false },
-                        { id: 'm_since', label: "GP disputati dall'ultimo muro", ...(o.since ? { list: o.since } : noArchive) },
-                        { id: 'm_clean', label: 'Serie più lunga di GP disputati senza muri', ...(o.cleanRun ? { list: o.cleanRun } : noArchive) },
+                        { id: 'm_since', label: "Weekend disputati dall'ultimo muro", ...(o.since ? { list: o.since } : noArchive) },
+                        { id: 'm_clean', label: 'Serie più lunga di weekend disputati senza muri', ...(o.cleanRun ? { list: o.cleanRun } : noArchive) },
                         ...[['race', 'in gara'], ['quali', 'in qualifica'], ['fp', 'in prova libera'], ['sprint', 'in sprint']].map(([cat, lbl]) =>
-                            ({ id: `m_clean_${cat}`, label: `Serie più lunga di GP disputati senza muri ${lbl}`, ...(o.cleanRunCat && o.cleanRunCat[cat] ? { list: o.cleanRunCat[cat] } : noArchive) })),
+                            ({ id: `m_clean_${cat}`, label: `Serie più lunga di weekend disputati senza muri ${lbl}`, ...(o.cleanRunCat && o.cleanRunCat[cat] ? { list: o.cleanRunCat[cat] } : noArchive) })),
                         ...(allTime ? [{ id: 'm_season', label: 'In una stagione', list: sr.total }] : []),
                         ...(allTime ? [{ id: 'm_season_nt', label: 'In una stagione senza vincere il titolo', list: (sr.total || []).filter(e => !(stats.titleStats.drivers.chrono || []).some(c => c.name === e.name && String(c.display) === String(e.tag))) }] : []),
                         { id: 'm_pdiv', label: 'Piloti diversi in una stagione', list: stats.otherRecords.gps.driversPerSeason },
@@ -3975,11 +3975,11 @@
                         { id: 'm_span', label: "Intervallo tra il primo e l'ultimo", list: o.span },
                         { id: 'm_weekend', label: 'In un weekend', list: o.weekend },
                         { id: 'm_gp', label: 'Nello stesso weekend di Gran Premio', list: o.sameGp },
-                        { id: 'm_repeat', label: 'Stesso weekend di GP, anni di fila', list: o.repeat },
-                        { id: 'm_repeat_race', label: 'In gara nello stesso GP, anni di fila', list: o.repeatCat.race },
-                        { id: 'm_repeat_quali', label: 'In qualifica nello stesso GP, anni di fila', list: o.repeatCat.quali },
-                        { id: 'm_repeat_fp', label: 'In prova libera nello stesso GP, anni di fila', list: o.repeatCat.fp },
-                        { id: 'm_repeat_sprint', label: 'In sprint nello stesso GP, anni di fila', list: o.repeatCat.sprint },
+                        { id: 'm_repeat', label: 'Nello stesso weekend di Gran Premio, anni di fila', list: o.repeat },
+                        { id: 'm_repeat_race', label: 'In gara nello stesso Gran Premio, anni di fila', list: o.repeatCat.race },
+                        { id: 'm_repeat_quali', label: 'In qualifica nello stesso Gran Premio, anni di fila', list: o.repeatCat.quali },
+                        { id: 'm_repeat_fp', label: 'In prova libera nello stesso Gran Premio, anni di fila', list: o.repeatCat.fp },
+                        { id: 'm_repeat_sprint', label: 'In sprint nello stesso Gran Premio, anni di fila', list: o.repeatCat.sprint },
                         { id: 'm_team', label: 'Con la stessa scuderia', list: stats.pairRecords.team },
                         { id: 'm_engine', label: 'Con lo stesso motore', list: stats.pairRecords.engine },
                         { id: 'm_teams', label: 'Con scuderie diverse', list: o.teams, unit: ['scuderia', 'scuderie'] },
@@ -3990,12 +3990,12 @@
                         { id: 'm_circ', label: 'Nello stesso circuito', list: o.sameCircuit },
                         { id: 'm_circs', label: 'In più circuiti diversi', list: o.circuits },
                         ...(incidence.message
-                            ? [{ id: 'm_inc', label: 'Per GP disputato', message: incidence.message },
-                               { id: 'm_inc_race', label: 'In gara, per GP disputato', message: incidence.message },
-                               { id: 'm_inc_quali', label: 'In qualifica, per GP disputato', message: incidence.message }]
-                            : [{ id: 'm_inc', label: 'Per GP disputato', list: incidence.all },
-                               { id: 'm_inc_race', label: 'In gara, per GP disputato', list: incidence.race },
-                               { id: 'm_inc_quali', label: 'In qualifica, per GP disputato', list: incidence.quali }])
+                            ? [{ id: 'm_inc', label: 'Per weekend disputato', message: incidence.message },
+                               { id: 'm_inc_race', label: 'In gara, per weekend disputato', message: incidence.message },
+                               { id: 'm_inc_quali', label: 'In qualifica, per weekend disputato', message: incidence.message }]
+                            : [{ id: 'm_inc', label: 'Per weekend disputato', list: incidence.all },
+                               { id: 'm_inc_race', label: 'In gara, per weekend disputato', list: incidence.race },
+                               { id: 'm_inc_quali', label: 'In qualifica, per weekend disputato', list: incidence.quali }])
                     ]
                 }, sessionSection, condSection];
             } else if (tab === 'constructors') {
@@ -4005,12 +4005,12 @@
                         { id: 'm_num', label: 'Per numero', list: stats.totalLists.constructors },
                         { id: 'm_chr', label: 'Cronologia', list: stats.allMuriChrono.constructors, ordered: false },
                         { id: 'm_rchr', label: 'Cronologia del record', list: stats.recordChronos.constructors, ordered: false },
-                        { id: 'm_rdur', label: 'GP da detentore del record', list: stats.recordChronos.durationConstructors },
+                        { id: 'm_rdur', label: 'Weekend da detentore del record', list: stats.recordChronos.durationConstructors },
                         { id: 'm_last', label: 'Ultimo muro', list: o.last, ordered: false },
-                        { id: 'm_since', label: "GP disputati dall'ultimo muro", ...(o.since ? { list: o.since } : noArchive) },
-                        { id: 'm_clean', label: 'Serie più lunga di GP disputati senza muri', ...(o.cleanRun ? { list: o.cleanRun } : noArchive) },
+                        { id: 'm_since', label: "Weekend disputati dall'ultimo muro", ...(o.since ? { list: o.since } : noArchive) },
+                        { id: 'm_clean', label: 'Serie più lunga di weekend disputati senza muri', ...(o.cleanRun ? { list: o.cleanRun } : noArchive) },
                         ...[['race', 'in gara'], ['quali', 'in qualifica'], ['fp', 'in prova libera'], ['sprint', 'in sprint']].map(([cat, lbl]) =>
-                            ({ id: `m_clean_${cat}`, label: `Serie più lunga di GP disputati senza muri ${lbl}`, ...(o.cleanRunCat && o.cleanRunCat[cat] ? { list: o.cleanRunCat[cat] } : noArchive) })),
+                            ({ id: `m_clean_${cat}`, label: `Serie più lunga di weekend disputati senza muri ${lbl}`, ...(o.cleanRunCat && o.cleanRunCat[cat] ? { list: o.cleanRunCat[cat] } : noArchive) })),
                         ...(allTime ? [{ id: 'm_season', label: 'In una stagione', list: sr.total }] : []),
                         ...(allTime ? [{ id: 'm_season_nt', label: 'In una stagione senza vincere il titolo', list: (sr.total || []).filter(e => !(stats.titleStats.constructors.chrono || []).some(c => c.name === e.name && String(c.display) === String(e.tag))) }] : []),
                         { id: 'm_pdiv', label: 'Piloti diversi in una stagione', list: o.driversPerSeason },
@@ -4044,9 +4044,9 @@
                     ]
                 }, {
                     title: 'Per stagione', icon: 'fa-calendar-days text-emerald-400', items: [
-                        { id: 'y_avg', label: 'Muri per GP', list: o.seasonAvg },
-                        { id: 'y_pct', label: 'GP con almeno un muro', list: o.seasonPct },
-                        { id: 'y_streak', label: 'GP consecutivi con almeno un muro', list: o.streak, unit: ['GP', 'GP'] }
+                        { id: 'y_avg', label: 'Muri per weekend', list: o.seasonAvg },
+                        { id: 'y_pct', label: 'Weekend con almeno un muro', list: o.seasonPct },
+                        { id: 'y_streak', label: 'Weekend consecutivi con almeno un muro', list: o.streak, unit: ['GP', 'GP'] }
                     ]
                 }, sessionSection, condSection];
             }
@@ -4657,7 +4657,7 @@
 
                 const rankings = stats.sessionRankings[state.statsTab];
                 const sessionRows = [
-                    { id: 'race', label: 'GARA (GP)', icon: 'fa-flag-checkered text-[#EF4444]', list: rankings.race },
+                    { id: 'race', label: 'GARA', icon: 'fa-flag-checkered text-[#EF4444]', list: rankings.race },
                     { id: 'quali', label: 'QUALIFICHE (Q1-Q3)', icon: 'fa-stopwatch text-amber-400', list: rankings.quali },
                     { id: 'fp', label: 'PROVE LIBERE (FP1-FP3)', icon: 'fa-wrench text-sky-400', list: rankings.fp },
                     { id: 'sprint', label: 'SPRINT & QUALI SPRINT', icon: 'fa-bolt text-purple-400', list: rankings.sprint }
